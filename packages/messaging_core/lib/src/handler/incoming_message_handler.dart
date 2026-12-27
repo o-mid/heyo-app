@@ -1,0 +1,533 @@
+import 'dart:convert';
+
+import '../clock.dart';
+import '../fakes/fake_data_channel.dart';
+import '../models/chat_record.dart';
+import '../models/confirm_message.dart';
+import '../models/delete_message.dart';
+import '../models/message.dart';
+import '../models/reaction.dart';
+import '../models/update_message.dart';
+import '../models/wrapped_message.dart';
+import '../store/chat_directory.dart';
+import '../store/message_store.dart';
+import '../store/outbox_store.dart';
+import '../store/receipt_store.dart';
+
+class IncomingResult {
+  IncomingResult({
+    this.dropped = false,
+    this.dropReason,
+    this.confirmJson,
+  });
+
+  final bool dropped;
+  final String? dropReason;
+  final String? confirmJson;
+}
+
+/// Incoming save/delete/update/confirm handling, with membership checks,
+/// reaction merge, per-recipient receipts, and an outbox for deletes and reactions.
+class IncomingMessageHandler {
+  IncomingMessageHandler({
+    required this.messages,
+    required this.chats,
+    required this.selfCoreId,
+    required this.clock,
+    Map<String, FakeDataChannel>? channels,
+    ReceiptStore? receipts,
+    OutboxStore? outbox,
+  })  : channels = channels ?? {},
+        receipts = receipts ?? ReceiptStore(messages.db),
+        outbox = outbox ?? OutboxStore(messages.db);
+
+  final MessageStore messages;
+  final ChatDirectory chats;
+  final String selfCoreId;
+  final Clock clock;
+  final Map<String, FakeDataChannel> channels;
+  final ReceiptStore receipts;
+  final OutboxStore outbox;
+
+  Future<List<OutboxRow>> pendingOutbox(String chatId) =>
+      outbox.pendingForChat(chatId);
+
+  Future<IncomingResult> handleRaw({
+    required String remoteCoreId,
+    required String raw,
+  }) async {
+    late final Map<String, dynamic> json;
+    try {
+      json = jsonDecode(raw) as Map<String, dynamic>;
+    } catch (_) {
+      return IncomingResult(dropped: true, dropReason: 'bad json');
+    }
+    return handleJson(remoteCoreId: remoteCoreId, receivedJson: json);
+  }
+
+  Future<IncomingResult> handleJson({
+    required String remoteCoreId,
+    required Map<String, dynamic> receivedJson,
+  }) async {
+    late final WrappedMessageModel wrapped;
+    try {
+      wrapped = WrappedMessageModel.fromJson(receivedJson);
+    } catch (_) {
+      return IncomingResult(dropped: true, dropReason: 'bad payload');
+    }
+
+    if (!await _peerMayAct(remoteCoreId, wrapped)) {
+      return IncomingResult(dropped: true, dropReason: 'peer not in chat');
+    }
+
+    // Copy so createChatModel cannot mutate the payload list the caller still holds.
+    final remoteCoreIds = List<String>.from(wrapped.remoteCoreIds);
+
+    await createChatModel(
+      chatId: wrapped.chatId,
+      chatName: wrapped.chatName,
+      remoteCoreIds: remoteCoreIds,
+    );
+
+    final newRemoteCoreIds = List<String>.from(remoteCoreIds);
+    if (newRemoteCoreIds.contains(selfCoreId)) {
+      newRemoteCoreIds.remove(selfCoreId);
+    }
+    final isGroupChat = newRemoteCoreIds.length > 1;
+
+    switch (wrapped.dataChannelMessagetype) {
+      case MessageType.message:
+        final confirmation = await saveReceivedMessage(
+          receivedMessageJson: wrapped.message,
+          chatId: wrapped.chatId,
+          coreId: remoteCoreId,
+          isGroupChat: isGroupChat,
+          remoteCoreIds: remoteCoreIds,
+          chatName: wrapped.chatName,
+        );
+        final confirmJson = await _sendConfirm(
+          messageId: confirmation.messageId,
+          status: confirmation.status,
+          remoteCoreId: remoteCoreId,
+          chatId: wrapped.chatId,
+          remoteCoreIds: remoteCoreIds,
+        );
+        return IncomingResult(confirmJson: confirmJson);
+      case MessageType.delete:
+        await deleteReceivedMessage(
+          receivedDeleteJson: wrapped.message,
+          chatId: wrapped.chatId,
+          remoteCoreId: remoteCoreId,
+        );
+        return IncomingResult();
+      case MessageType.update:
+        await updateReceivedMessage(
+          receivedUpdateJson: wrapped.message,
+          chatId: wrapped.chatId,
+          remoteCoreId: remoteCoreId,
+        );
+        return IncomingResult();
+      case MessageType.confirm:
+        await confirmReceivedMessage(
+          receivedconfirmJson: wrapped.message,
+          chatId: wrapped.chatId,
+          remoteCoreId: remoteCoreId,
+        );
+        return IncomingResult();
+    }
+  }
+
+  Future<void> createChatModel({
+    required String chatId,
+    required String chatName,
+    required List<String> remoteCoreIds,
+  }) async {
+    final currentChatModel = await chats.getChat(chatId);
+    var isGroupChat = false;
+
+    if (remoteCoreIds.contains(selfCoreId)) {
+      remoteCoreIds.remove(selfCoreId);
+    }
+
+    if (remoteCoreIds.length > 1) {
+      isGroupChat = true;
+      if (chatName == '' && currentChatModel != null) {
+        chatName = currentChatModel.name;
+      }
+    } else if (remoteCoreIds.isNotEmpty) {
+      final id = remoteCoreIds.first;
+      chatName = chatName.isEmpty
+          ? '${id.substring(0, id.length < 4 ? id.length : 4)}...${id.substring(id.length < 4 ? 0 : id.length - 4)}'
+          : chatName;
+    }
+
+    remoteCoreIds.add(selfCoreId);
+    final chatModel = ChatRecord(
+      id: chatId,
+      name: chatName,
+      lastMessage: '',
+      lastReadMessageId: '',
+      timestamp: clock.now(),
+      isGroupChat: isGroupChat,
+      participants: remoteCoreIds
+          .map((e) => ChatParticipant(coreId: e, chatId: chatId))
+          .toList(),
+    );
+
+    if (currentChatModel == null) {
+      await chats.addChat(chatModel);
+    }
+  }
+
+  Future<({String messageId, ConfirmMessageStatus status})> saveReceivedMessage({
+    required Map<String, dynamic> receivedMessageJson,
+    required String chatId,
+    required String coreId,
+    required bool isGroupChat,
+    required String chatName,
+    required List<String> remoteCoreIds,
+  }) async {
+    MessageModel receivedMessage = messageFromJson(receivedMessageJson);
+    MessageModel? currentMsg = await messages.getMessageById(
+      messageId: receivedMessage.messageId,
+      chatId: chatId,
+    );
+
+    bool isNewMessage = (currentMsg == null);
+
+    if (isNewMessage) {
+      await messages.createMessage(
+        message: receivedMessage.copyWith(
+          isFromMe: false,
+          status: receivedMessage.status.deliveredStatus(),
+          senderAvatar: coreId,
+        ),
+        chatId: chatId,
+      );
+    }
+    // A second copy of the same message id is ignored so a retry cannot
+    // rewrite a local message or flip isFromMe.
+
+    await updateChatRepo(
+      receivedMessage: receivedMessage,
+      chatId: chatId,
+      chatName: chatName,
+      remoteCoreIds: remoteCoreIds,
+    );
+
+    return (
+      messageId: receivedMessage.messageId,
+      status: ConfirmMessageStatus.delivered,
+    );
+  }
+
+  Future<bool> _peerMayAct(
+    String remoteCoreId,
+    WrappedMessageModel wrapped,
+  ) async {
+    final chat = await chats.getChat(wrapped.chatId);
+    if (chat != null) {
+      return chat.coreIds.contains(remoteCoreId);
+    }
+    // A first message may create a chat, but only when the connected peer is
+    // named in the payload. An existing chat is never opened by chatId alone.
+    return wrapped.remoteCoreIds.contains(remoteCoreId);
+  }
+
+  Future<void> deleteReceivedMessage({
+    required Map<String, dynamic> receivedDeleteJson,
+    required String chatId,
+    required String remoteCoreId,
+  }) async {
+    DeleteMessageModel deleteMessage =
+        DeleteMessageModel.fromJson(receivedDeleteJson);
+    final allowed = <String>[];
+    for (final id in deleteMessage.messageIds) {
+      final stored = await messages.getMessageById(messageId: id, chatId: chatId);
+      if (stored == null) {
+        continue;
+      }
+      // Outgoing messages store an empty senderAvatar, so ownership is
+      // isFromMe plus the connected peer matching the stored sender.
+      final peerOwnsIt =
+          stored.isFromMe == false && stored.senderAvatar == remoteCoreId;
+      if (peerOwnsIt) {
+        allowed.add(id);
+      }
+    }
+    if (allowed.isEmpty) {
+      return;
+    }
+    await messages.deleteMessages(
+      messageIds: allowed,
+      chatId: chatId,
+    );
+  }
+
+  Future<void> updateReceivedMessage({
+    required Map<String, dynamic> receivedUpdateJson,
+    required String chatId,
+    required String remoteCoreId,
+  }) async {
+    final updateMessage = UpdateMessageModel.fromJson(receivedUpdateJson);
+
+    final MessageModel? currentMessage = await messages.getMessageById(
+      messageId: updateMessage.message.messageId,
+      chatId: chatId,
+    );
+
+    if (currentMessage != null) {
+      // The peer sends its full map. Keep local users, then apply this peer's
+      // add or remove so a local reaction is not wiped and an un-react sticks.
+      final merged = Map<String, ReactionModel>.from(currentMessage.reactions);
+      final keys = {...merged.keys, ...updateMessage.message.reactions.keys};
+      for (final key in keys) {
+        final localUsers = merged[key]?.users ?? const <String>[];
+        final incomingUsers =
+            updateMessage.message.reactions[key]?.users ?? const <String>[];
+        final users = <String>{
+          ...localUsers.where((id) => id != remoteCoreId),
+          ...incomingUsers,
+        }.toList();
+        if (users.isEmpty) {
+          merged.remove(key);
+        } else {
+          merged[key] = ReactionModel(
+            users: users,
+            isReactedByMe: users.contains(selfCoreId),
+          );
+        }
+      }
+
+      await messages.updateMessage(
+        message: currentMessage.copyWith(
+          reactions: merged,
+        ),
+        chatId: chatId,
+      );
+    }
+  }
+
+  Future<void> confirmReceivedMessage({
+    required Map<String, dynamic> receivedconfirmJson,
+    required String chatId,
+    required String remoteCoreId,
+  }) async {
+    ConfirmMessageModel confirmMessage =
+        ConfirmMessageModel.fromJson(receivedconfirmJson);
+
+    final String messageId = confirmMessage.messageId;
+    if (confirmMessage.status == ConfirmMessageStatus.delivered) {
+      MessageModel? currentMessage = await messages.getMessageById(
+        messageId: messageId,
+        chatId: chatId,
+      );
+
+      await outbox.remove(
+        chatId: chatId,
+        messageId: messageId,
+        recipientId: remoteCoreId,
+      );
+
+      if (currentMessage != null) {
+        await receipts.markDelivered(
+          chatId: chatId,
+          messageId: messageId,
+          recipientId: remoteCoreId,
+        );
+        await outbox.remove(
+          chatId: chatId,
+          messageId: messageId,
+          recipientId: remoteCoreId,
+        );
+        final chat = await chats.getChat(chatId);
+        final needed = (chat?.coreIds ?? const <String>[])
+            .where((id) => id != selfCoreId)
+            .toSet();
+        final got = await receipts.deliveredRecipients(
+          chatId: chatId,
+          messageId: messageId,
+        );
+        final allConfirmed =
+            needed.isNotEmpty && needed.every(got.contains);
+        if (allConfirmed && currentMessage.status != MessageStatus.read) {
+          await messages.updateMessage(
+            message: currentMessage.copyWith(status: MessageStatus.delivered),
+            chatId: chatId,
+          );
+        }
+      }
+    } else {
+      final List<MessageModel> chatMessages = await messages.getMessages(chatId);
+      final index =
+          chatMessages.lastIndexWhere((element) => element.messageId == messageId);
+
+      if (index != -1) {
+        final messagesToUpdate = chatMessages
+            .sublist(0, index + 1)
+            .where(
+              (element) =>
+                  element.isFromMe == true &&
+                  (element.status == MessageStatus.delivered),
+            )
+            .toList();
+        for (var item in messagesToUpdate) {
+          await messages.updateMessage(
+            message: item.copyWith(status: MessageStatus.read),
+            chatId: chatId,
+          );
+        }
+      }
+    }
+  }
+
+  Future<void> updateChatRepo({
+    required MessageModel receivedMessage,
+    required String chatId,
+    required String chatName,
+    required List<String> remoteCoreIds,
+  }) async {
+    ChatRecord? chatmodel = await chats.getChat(chatId);
+    await messages.getUnReadMessagesCount(chatId);
+    final isGroupChat = remoteCoreIds.length > 2;
+
+    if (chatmodel != null) {
+      chatmodel = chatmodel.copyWith(
+        lastMessage: receivedMessage is TextMessageModel
+            ? receivedMessage.text
+            : receivedMessage.type.name,
+        timestamp: receivedMessage.timestamp.toLocal(),
+        isGroupChat: isGroupChat,
+        name: isGroupChat ? chatName : chatmodel.name,
+        participants: remoteCoreIds
+            .map((e) => ChatParticipant(coreId: e, chatId: chatId))
+            .toList(),
+      );
+      await chats.updateChat(chatmodel);
+    }
+  }
+
+  Future<String> _sendConfirm({
+    required String messageId,
+    required ConfirmMessageStatus status,
+    required String remoteCoreId,
+    required String chatId,
+    required List<String> remoteCoreIds,
+  }) async {
+    final confirmMessageJson = ConfirmMessageModel(
+      messageId: messageId,
+      status: status,
+    ).toJson();
+    final wrapped = WrappedMessageModel(
+      message: confirmMessageJson,
+      dataChannelMessagetype: MessageType.confirm,
+      chatId: chatId,
+      chatName: (await chats.getChat(chatId))?.name ?? '',
+      remoteCoreIds: remoteCoreIds,
+    );
+    final encoded = jsonEncode(wrapped.toJson());
+    _send(remoteCoreId, encoded);
+    return encoded;
+  }
+
+  void _send(String remoteCoreId, String encoded) {
+    final channel = channels[remoteCoreId];
+    if (channel == null) {
+      return;
+    }
+    try {
+      channel.send(encoded);
+    } on StateError {
+      // Missing channel: leave the message sending / keep the outbox row.
+    }
+  }
+
+  /// Local send of a delete. The row stays in the outbox until the peer confirms.
+  Future<void> deleteForEveryone({
+    required String chatId,
+    required List<String> messageIds,
+    required List<String> remoteCoreIds,
+    required String chatName,
+  }) async {
+    await messages.deleteMessages(messageIds: messageIds, chatId: chatId);
+    final wrapped = WrappedMessageModel(
+      dataChannelMessagetype: MessageType.delete,
+      chatName: chatName,
+      remoteCoreIds: remoteCoreIds,
+      chatId: chatId,
+      message: DeleteMessageModel(messageIds: messageIds).toJson(),
+    );
+    final encoded = jsonEncode(wrapped.toJson());
+    for (final remoteId in remoteCoreIds) {
+      if (remoteId != selfCoreId) {
+        for (final messageId in messageIds) {
+          await outbox.put(
+            OutboxRow(
+              chatId: chatId,
+              messageId: messageId,
+              recipientId: remoteId,
+              kind: OutboxKind.delete,
+              payload: wrapped.toJson(),
+            ),
+          );
+        }
+        _send(remoteId, encoded);
+      }
+    }
+  }
+
+  /// Local reaction toggle. Current app saves then sends once.
+  Future<void> toggleReaction({
+    required MessageModel message,
+    required String emoji,
+    required String chatId,
+    required List<String> remoteCoreIds,
+    required String chatName,
+  }) async {
+    var reaction = message.reactions[emoji] ?? ReactionModel();
+    bool hasReacted = reaction.users.contains(selfCoreId);
+    List<String> updatedUsers = List<String>.from(reaction.users);
+    if (hasReacted) {
+      updatedUsers.remove(selfCoreId);
+    } else {
+      updatedUsers.add(selfCoreId);
+    }
+    reaction = reaction.copyWith(
+      users: updatedUsers,
+      isReactedByMe: !hasReacted,
+    );
+    var updatedMessage = message.copyWith(
+      reactions: {
+        ...message.reactions,
+        emoji: reaction,
+      },
+    );
+    await messages.updateMessage(message: updatedMessage, chatId: chatId);
+    final wrapped = WrappedMessageModel(
+      dataChannelMessagetype: MessageType.update,
+      chatName: chatName,
+      remoteCoreIds: remoteCoreIds,
+      chatId: chatId,
+      message: UpdateMessageModel(message: updatedMessage).toJson(),
+    );
+    final encoded = jsonEncode(wrapped.toJson());
+    for (final remoteId in remoteCoreIds) {
+      if (remoteId != selfCoreId) {
+        await outbox.put(
+          OutboxRow(
+            chatId: chatId,
+            messageId: message.messageId,
+            recipientId: remoteId,
+            kind: OutboxKind.reaction,
+            payload: wrapped.toJson(),
+          ),
+        );
+        _send(remoteId, encoded);
+      }
+    }
+  }
+
+  Future<List<MessageModel?>> pendingResend(String chatId) {
+    return messages.getUnsentMessages(chatId);
+  }
+}
