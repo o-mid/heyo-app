@@ -20,7 +20,7 @@ Branch: `modernise`
 | `flutter_p2p_communicator` | public git dep on `o-mid/flutter_p2p_communicator` | analysis pub get with `GIT_LFS_SKIP_SMUDGE=1`; type-check |
 | SDP send | `sendSDP` now puts `remotePeerId` on the transfer model | type-checked, not run |
 | GitLab CI | stop echoing `SSH_PRIVATE_KEY` | file change only; CI not run |
-| messaging_core CI | GitHub Actions runs `dart analyze` and `dart test` | first push failed on Dart 3.14 `unawaited_return_in_try_block`; `peerMayAct` now awaits |
+| messaging_core CI | GitHub Actions runs `dart analyze` and `dart test` | first push failed; after awaiting `peerMayAct`, run 52233752952 passed |
 
 ## Left unchanged on purpose
 
