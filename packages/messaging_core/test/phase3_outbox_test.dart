@@ -114,7 +114,7 @@ void main() {
           messageId: 'r1',
           status: ConfirmMessageStatus.delivered,
           kind: 'reaction',
-          operationId: 'r1',
+          operationId: pending.first.operationId,
         ).toJson(),
       ),
     );

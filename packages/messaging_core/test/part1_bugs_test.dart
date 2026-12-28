@@ -58,19 +58,20 @@ void main() {
   });
 
   test('both sides opening at once still connect', () async {
-    final net = SessionNet();
+    final net = LiveNet();
     final small = net.peer(smallId);
     final large = net.peer(largeId);
 
-    await Future.wait([
-      small.open(largeId),
-      large.open(smallId),
-    ]);
+    small.open(largeId);
+    large.open(smallId);
     await net.flush();
 
+    expect(small.connectionId, isNotNull);
+    expect(large.connectionId, small.connectionId);
+    expect(large.startedOffer, isTrue);
+    expect(small.startedOffer, isFalse);
     expect(small.connectedTo(largeId), isTrue);
     expect(large.connectedTo(smallId), isTrue);
-    expect(small.startedOffer || large.startedOffer, isTrue);
   });
 
   test('reconnect after restart resends pending message, delete, and reaction',
@@ -531,6 +532,146 @@ void main() {
     expect(stored!.reactions['👍']?.users ?? const <String>[], isEmpty);
   });
 
+  test('offline send then delete resends the message before the delete',
+      () async {
+    final pair = await HandlerPair.open(smallId, largeId, chatId);
+    pair.holdAtoB = true;
+    await pair.handlerA.sendLocalMessage(
+      message: textMessage(id: 'gone-1', chatId: chatId, text: 'bye'),
+      chatId: chatId,
+      remoteCoreIds: [smallId, largeId],
+      chatName: 'AB',
+    );
+    await pair.handlerA.deleteForEveryone(
+      chatId: chatId,
+      messageIds: ['gone-1'],
+      remoteCoreIds: [smallId, largeId],
+      chatName: 'AB',
+    );
+
+    final pending = await pair.handlerA.pendingOutbox(chatId);
+    expect(pending.map((row) => row.kind).toList(), [
+      OutboxKind.message,
+      OutboxKind.delete,
+    ]);
+
+    pair.holdAtoB = false;
+    pair.aToB.clear();
+    await pair.handlerA.resendPendingForRecipient(largeId);
+    await pair.flush();
+
+    expect(
+      pair.aToB.map((raw) {
+        final json = jsonDecode(raw) as Map<String, dynamic>;
+        return json['dataChannelMessagetype'];
+      }).toList(),
+      ['message', 'delete'],
+    );
+    expect(
+      await pair.storeB.getMessageById(messageId: 'gone-1', chatId: chatId),
+      isNull,
+    );
+  });
+
+  test('outbox rows for self are dropped and never resent', () async {
+    final pair = await HandlerPair.open(smallId, largeId, chatId);
+    await pair.handlerA.sendLocalMessage(
+      message: textMessage(id: 'self-1', chatId: chatId, text: 'hi'),
+      chatId: chatId,
+      remoteCoreIds: [smallId, largeId],
+      chatName: 'AB',
+    );
+    final db = pair.storeA.db;
+    await OutboxStore(db).put(
+      OutboxRow(
+        chatId: chatId,
+        messageId: 'self-1',
+        recipientId: smallId,
+        kind: OutboxKind.message,
+        payload: {'unused': true},
+      ),
+    );
+    expect(
+      (await pair.handlerA.pendingOutbox(chatId))
+          .any((row) => row.recipientId == smallId),
+      isTrue,
+    );
+
+    await pair.handlerA.resendPendingForRecipient(largeId);
+    expect(
+      (await pair.handlerA.pendingOutbox(chatId))
+          .where((row) => row.recipientId == smallId),
+      isEmpty,
+    );
+  });
+
+  test('confirming the first reaction does not drop a later reaction', () async {
+    final pair = await HandlerPair.open(smallId, largeId, chatId);
+    await pair.handlerA.sendLocalMessage(
+      message: textMessage(id: 'rx-2', chatId: chatId, text: 'hi'),
+      chatId: chatId,
+      remoteCoreIds: [smallId, largeId],
+      chatName: 'AB',
+    );
+    await pair.flush();
+    final stored = await pair.storeA.getMessageById(
+      messageId: 'rx-2',
+      chatId: chatId,
+    );
+
+    pair.holdBtoA = true;
+    await pair.handlerA.toggleReaction(
+      message: stored!,
+      emoji: '👍',
+      chatId: chatId,
+      remoteCoreIds: [smallId, largeId],
+      chatName: 'AB',
+    );
+    await pair.flush();
+    final firstPending = (await pair.handlerA.pendingOutbox(chatId))
+        .firstWhere((row) => row.kind == OutboxKind.reaction);
+    final firstOperationId = firstPending.operationId;
+    expect(firstOperationId, isNotNull);
+    expect(firstOperationId, isNot('rx-2'));
+
+    final afterFirst = await pair.storeA.getMessageById(
+      messageId: 'rx-2',
+      chatId: chatId,
+    );
+    await pair.handlerA.toggleReaction(
+      message: afterFirst!,
+      emoji: '🔥',
+      chatId: chatId,
+      remoteCoreIds: [smallId, largeId],
+      chatName: 'AB',
+    );
+    final secondPending = (await pair.handlerA.pendingOutbox(chatId))
+        .firstWhere((row) => row.kind == OutboxKind.reaction);
+    expect(secondPending.operationId, isNot(firstOperationId));
+
+    pair.holdBtoA = false;
+    await pair.handlerA.handleJson(
+      remoteCoreId: largeId,
+      receivedJson: wrap(
+        type: MessageType.confirm,
+        chatId: chatId,
+        remoteCoreIds: [smallId, largeId],
+        message: ConfirmMessageModel(
+          messageId: 'rx-2',
+          status: ConfirmMessageStatus.delivered,
+          kind: 'reaction',
+          operationId: firstOperationId,
+        ).toJson(),
+      ),
+    );
+
+    final stillPending = (await pair.handlerA.pendingOutbox(chatId))
+        .where((row) => row.kind == OutboxKind.reaction)
+        .toList();
+    expect(stillPending, isNotEmpty);
+    expect(stillPending.first.operationId, secondPending.operationId);
+  });
+
   test('messaging_core lib does not import or export fakes', () {
     final lib = Directory('lib');
     final dartFiles = lib
@@ -594,6 +735,105 @@ class SessionPeer {
   Future<void> open(String remote) => handshake.open(remote);
 }
 
+class LiveNet {
+  final Map<String, LivePeer> peers = {};
+  final List<Future<void> Function()> _queue = [];
+
+  LivePeer peer(String id) {
+    return peers.putIfAbsent(id, () => LivePeer(selfCoreId: id, net: this));
+  }
+
+  void enqueue(Future<void> Function() job) => _queue.add(job);
+
+  Future<void> flush() async {
+    while (_queue.isNotEmpty) {
+      final job = _queue.removeAt(0);
+      await job();
+    }
+  }
+}
+
+class LivePeer {
+  LivePeer({required this.selfCoreId, required this.net});
+
+  final String selfCoreId;
+  final LiveNet net;
+  String? connectionId;
+  String? remoteCoreId;
+  bool startedOffer = false;
+  final Set<String> _connected = {};
+  int _seq = 0;
+
+  bool connectedTo(String remote) => _connected.contains(remote);
+
+  bool get _hasLive => connectionId != null;
+
+  void open(String remote) {
+    remoteCoreId = remote;
+    _seq += 1;
+    connectionId = '1$_seq${selfCoreId.hashCode.abs()}';
+    if (LiveSessionRules.isOfferer(
+      selfCoreId: selfCoreId,
+      remoteCoreId: remote,
+    )) {
+      startedOffer = true;
+      _send(remote, 'offer', connectionId!);
+    } else {
+      _send(remote, 'initiate', connectionId!);
+    }
+  }
+
+  Future<void> onSignal({
+    required String remote,
+    required String type,
+    required String incomingId,
+  }) async {
+    remoteCoreId = remote;
+    final action = LiveSessionRules.onIncoming(
+      type: type,
+      selfCoreId: selfCoreId,
+      remoteCoreId: remote,
+      hasLiveSession: _hasLive,
+      liveConnectionId: connectionId,
+      incomingConnectionId: incomingId,
+    );
+    switch (action) {
+      case LiveSignalAction.ignore:
+        return;
+      case LiveSignalAction.keepAndOffer:
+        startedOffer = true;
+        _send(remote, 'offer', connectionId!);
+        return;
+      case LiveSignalAction.adoptAndOffer:
+        connectionId = incomingId;
+        startedOffer = true;
+        _send(remote, 'offer', connectionId!);
+        return;
+      case LiveSignalAction.adoptAndAnswer:
+        connectionId = incomingId;
+        startedOffer = false;
+        _send(remote, 'answer', connectionId!);
+        _connected.add(remote);
+        return;
+      case LiveSignalAction.adoptAndApply:
+        if (type == 'answer') {
+          _connected.add(remote);
+        }
+        return;
+    }
+  }
+
+  void _send(String remote, String type, String id) {
+    net.enqueue(() async {
+      await net.peer(remote).onSignal(
+            remote: selfCoreId,
+            type: type,
+            incomingId: id,
+          );
+    });
+  }
+}
+
 class HandlerPair {
   HandlerPair({
     required this.aId,
@@ -617,6 +857,7 @@ class HandlerPair {
   final aToB = <String>[];
   final bToA = <String>[];
   final _queue = <Future<void> Function()>[];
+  bool holdAtoB = false;
   bool holdBtoA = false;
 
   static Future<HandlerPair> open(String aId, String bId, String chatId) async {
@@ -670,7 +911,9 @@ class HandlerPair {
       clock: FakeClock(DateTime.utc(2024, 6, 1)),
       sender: _QueueSender((remote, payload) {
         aToB.add(payload);
-        _queue.add(() => handlerB.handleRaw(remoteCoreId: aId, raw: payload));
+        if (!holdAtoB) {
+          _queue.add(() => handlerB.handleRaw(remoteCoreId: aId, raw: payload));
+        }
       }),
     );
     handlerB = IncomingMessageHandler(

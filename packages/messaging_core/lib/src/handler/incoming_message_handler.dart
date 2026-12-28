@@ -12,6 +12,7 @@ import '../ports/data_sender.dart';
 import '../store/chat_directory.dart';
 import '../store/message_store.dart';
 import '../store/outbox_store.dart';
+import '../store/reaction_op_store.dart';
 import '../store/receipt_store.dart';
 
 class IncomingResult {
@@ -37,8 +38,10 @@ class IncomingMessageHandler {
     this.sender,
     ReceiptStore? receipts,
     OutboxStore? outbox,
+    ReactionOpStore? reactionOps,
   })  : receipts = receipts ?? ReceiptStore(messages.db),
-        outbox = outbox ?? OutboxStore(messages.db);
+        outbox = outbox ?? OutboxStore(messages.db),
+        reactionOps = reactionOps ?? ReactionOpStore(messages.db);
 
   final MessageStore messages;
   final ChatDirectory chats;
@@ -47,6 +50,8 @@ class IncomingMessageHandler {
   final DataSender? sender;
   final ReceiptStore receipts;
   final OutboxStore outbox;
+  final ReactionOpStore reactionOps;
+  int _reactionSeq = 0;
 
   Future<List<OutboxRow>> pendingOutbox(String chatId) =>
       outbox.pendingForChat(chatId);
@@ -135,11 +140,49 @@ class IncomingMessageHandler {
           }
           return IncomingResult(confirmJson: lastConfirm);
         case MessageType.update:
+          final incomingSeq = wrapped.operationSeq;
+          if (incomingSeq != null) {
+            final last = await reactionOps.lastSeq(
+              chatId: wrapped.chatId,
+              messageId: (wrapped.message['message'] as Map?)?['messageId']
+                      as String? ??
+                  '',
+              peerId: remoteCoreId,
+            );
+            if (incomingSeq <= last) {
+              final staleId =
+                  (wrapped.message['message'] as Map?)?['messageId'] as String?;
+              if (staleId == null) {
+                return IncomingResult(
+                  dropped: true,
+                  dropReason: 'stale reaction',
+                );
+              }
+              final confirmJson = await _sendConfirm(
+                messageId: staleId,
+                status: ConfirmMessageStatus.delivered,
+                remoteCoreId: remoteCoreId,
+                chatId: wrapped.chatId,
+                remoteCoreIds: remoteCoreIds,
+                kind: 'reaction',
+                operationId: wrapped.operationId ?? staleId,
+              );
+              return IncomingResult(confirmJson: confirmJson);
+            }
+          }
           final updatedId = await updateReceivedMessage(
             receivedUpdateJson: wrapped.message,
             chatId: wrapped.chatId,
             remoteCoreId: remoteCoreId,
           );
+          if (incomingSeq != null && updatedId != null) {
+            await reactionOps.setSeq(
+              chatId: wrapped.chatId,
+              messageId: updatedId,
+              peerId: remoteCoreId,
+              seq: incomingSeq,
+            );
+          }
           if (updatedId == null) {
             return IncomingResult(
               dropped: true,
@@ -153,7 +196,7 @@ class IncomingMessageHandler {
             chatId: wrapped.chatId,
             remoteCoreIds: remoteCoreIds,
             kind: 'reaction',
-            operationId: updatedId,
+            operationId: wrapped.operationId ?? updatedId,
           );
           return IncomingResult(confirmJson: confirmJson);
         case MessageType.confirm:
@@ -376,12 +419,16 @@ class IncomingMessageHandler {
     );
 
     if (confirmMessage.status == ConfirmMessageStatus.delivered) {
-      await outbox.remove(
+      final removed = await outbox.removeIfOperationMatches(
         chatId: chatId,
         messageId: messageId,
         recipientId: remoteCoreId,
         kind: kind,
+        operationId: confirmMessage.operationId,
       );
+      if (!removed) {
+        return;
+      }
 
       if (kind != OutboxKind.message) {
         return;
@@ -523,13 +570,14 @@ class IncomingMessageHandler {
           continue;
         }
         await outbox.put(
-          OutboxRow(
-            chatId: chatId,
-            messageId: stored.messageId,
-            recipientId: remoteId,
-            kind: OutboxKind.message,
-            payload: wrapped.toJson(),
-          ),
+            OutboxRow(
+              chatId: chatId,
+              messageId: stored.messageId,
+              recipientId: remoteId,
+              kind: OutboxKind.message,
+              payload: wrapped.toJson(),
+              operationId: stored.messageId,
+            ),
           client: txn,
         );
       }
@@ -574,6 +622,7 @@ class IncomingMessageHandler {
               recipientId: remoteId,
               kind: OutboxKind.delete,
               payload: wrapped.toJson(),
+              operationId: messageId,
             ),
             client: txn,
           );
@@ -614,12 +663,17 @@ class IncomingMessageHandler {
         emoji: reaction,
       },
     );
+    _reactionSeq += 1;
+    final operationId =
+        '${message.messageId}-${clock.now().microsecondsSinceEpoch}-$_reactionSeq';
     final wrapped = WrappedMessageModel(
       dataChannelMessagetype: MessageType.update,
       chatName: chatName,
       remoteCoreIds: remoteCoreIds,
       chatId: chatId,
       message: UpdateMessageModel(message: updatedMessage).toJson(),
+      operationId: operationId,
+      operationSeq: _reactionSeq,
     );
     await messages.transaction((txn) async {
       await messages.updateMessage(
@@ -636,6 +690,7 @@ class IncomingMessageHandler {
               recipientId: remoteId,
               kind: OutboxKind.reaction,
               payload: wrapped.toJson(),
+              operationId: operationId,
             ),
             client: txn,
           );
@@ -651,6 +706,11 @@ class IncomingMessageHandler {
   }
 
   Future<void> resendPendingForRecipient(String recipientId) async {
+    if (recipientId == selfCoreId || recipientId.isEmpty) {
+      await outbox.removeRecipient(recipientId);
+      return;
+    }
+    await outbox.removeRecipient(selfCoreId);
     final rows = await outbox.pendingForRecipient(recipientId);
     for (final row in rows) {
       await _send(recipientId, jsonEncode(row.payload));
