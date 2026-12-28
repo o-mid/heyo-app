@@ -12,16 +12,24 @@ Stale-session checks use the local creation time, not the parsed id.
 
 The larger core id starts the offer. Equal ids still start, so a session is not stuck.
 
+If the smaller id opens the chat first, it creates a session and sends an `initiate` request. The larger id starts the offer when that request arrives. If both sides open at once, the larger id keeps its offer.
+
+`MultipleConnectionHandler._initiateSession` is the live path. `SyncMessages` opens chats through `getConnection`.
+
 ## Request tracking
 
 `P2PState.trackRequest` uses `messaging_core.RequestTracker`. The response handler records the result even if it arrives before tracking starts. Finished ids are removed.
 
 ## SDP send
 
-The contractor passes `remotePeerId` when the session has one. `P2PCommunicator.sendSDP` now puts that value on `P2PTransferModel.remotePeerID`. The public 1.16.1 plugin writes `remotePeerID` into delegate transfer JSON when it is set. Incoming signalling uses `remotePeerID` when present, and falls back to the delegated core id when it is not.
+The contractor passes `remotePeerId` when the session has one. `P2PCommunicator.sendSDP` puts that value on `P2PTransferModel.remotePeerID`. The public 1.16.1 plugin writes `remotePeerID` into delegate transfer JSON when it is set.
 
-`startNode` still passes `enableProd: false`. The published 1.16.0 API has `enableStaticRelays`, not `enableProd`. The plugin accepts `enableProd` so this call still compiles, and it does not send that flag to the native node.
+`startNode` still passes `enableProd: false`. The 1.16.1 plugin accepts `enableProd` so this call still compiles, and it does not send that flag to the native node.
+
+Heyo is pinned to communicator commit `197661efcfea4b333439c0fb0f7db968a4b50fe9`.
 
 ## Wi-Fi Direct
 
-Wi-Fi Direct messaging is unfinished. It is not deleted.
+Wi-Fi Direct messaging is unfinished. It is not deleted. Incoming Wi-Fi text now goes through `DataHandler.handleIncoming`.
+
+The full app was not built or run.

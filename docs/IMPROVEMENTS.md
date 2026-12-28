@@ -3,38 +3,53 @@
 Date: 28 December 2026
 Branch: `modernise`
 
+The full app was not built or run.
+
 ## Done in this pass
 
 | Area | Change | Verification |
 |---|---|---|
-| Message persistence | `MessagesProvider` delegates to `MessageStore` | core tests; analysis type-check |
-| DB migration | `migrateMessagingCoreStorage` on open | storage migration test |
-| Incoming messages | membership, own-message delete, reaction merge, group receipts | core tests; analysis type-check |
-| Outbox | one row per recipient for send, delete, reaction | core tests; analysis type-check |
-| Request tracking | `RequestTracker` in `P2PState` | core tests; analysis type-check |
-| Session choice | larger core id offers; non-numeric ids dropped | core tests; analysis type-check |
-| Logout, gallery, location pins, forward contacts | small app fixes | type-checked, not run |
-| CallKit UUID and PushKit completion | drop bad UUID; always complete request and non-VoIP push | not run on device |
-| Sensitive prints | tokens, signatures, request bodies, ICE map, message body | type-checked, not run |
-| `printLogs` | set false | type-checked, not run |
-| `flutter_p2p_communicator` | public git dep on `o-mid/flutter_p2p_communicator` | analysis pub get with `GIT_LFS_SKIP_SMUDGE=1`; type-check |
-| SDP send | `sendSDP` now puts `remotePeerId` on the transfer model | type-checked, not run |
-| GitLab CI | stop echoing `SSH_PRIVATE_KEY` | file change only; CI not run |
-| messaging_core CI | GitHub Actions runs `dart analyze` and `dart test` | first push failed; after awaiting `peerMayAct`, run 52233752952 passed |
+| Session start | Smaller core id sends `initiate`; larger id offers | `part1_bugs_test.dart` |
+| Outbox resend | On connect, pending rows for that peer are resent | restart test in `part1_bugs_test.dart` |
+| Delete and reaction confirms | Receiver confirms with kind and operation id | two-handler test |
+| Confirm outbox | Only the confirmed kind is removed | two-handler test |
+| Membership | Incoming payload cannot change participants | core test; `DataHandler` no longer copies payload members |
+| Reactions | Peer may change only its own reaction | core test |
+| Inner payloads | Bad inner JSON is dropped with a reason | core test |
+| Transactions | Receive-and-save, reaction merge, local change plus outbox | core store transactions; app usecases |
+| Fakes | `messaging_core` lib no longer imports or exports fakes | core test |
+| TURN | `--dart-define` in the three WebRTC files | source change; values not printed |
+| Logs | Remaining `print(` calls go through `AppLog` with an event name and safe fields | source change |
+| `.gitignore` | Root ignore file added | file added; tracked generated files listed below |
+| Docs | README and `docs/` match the code above | this pass |
+
+## Tracked files to untrack later
+
+These are still in git. They were not untracked here, because that needs a git write:
+
+- `.dart_tool/dartpad/web_plugin_registrant.dart`
+- `.dart_tool/extension_discovery/README.md`
+- `.dart_tool/extension_discovery/vs_code.json`
+- `.dart_tool/package_config.json`
+- `.dart_tool/package_config_subset`
+- `.dart_tool/version`
+- `.flutter-plugins`
+- `.flutter-plugins-dependencies`
+
+`pubspec.lock`, `packages/messaging_core/pubspec.lock`, and `ios/Podfile.lock` are tracked on purpose in many Flutter apps. Leave those unless you decide otherwise.
 
 ## Left unchanged on purpose
 
 - Encryption stays off.
 - Account password stays unchanged.
-- TURN values stay in source.
 - Binary media send stays commented out.
 - Binary media receive stays commented out.
 - Wi-Fi Direct stays unfinished.
 - Private key still goes to the native node.
-- `startNode` still passes `enableProd: false`. The public 1.16.0 plugin accepts that argument and ignores it. The native 1.16.0 node uses `enableStaticRelays`.
+- `startNode` still passes `enableProd: false`. The 1.16.1 plugin accepts that argument and ignores it.
 - Flutter message models under `lib/` stay. UI still uses them.
-- `setHold` still builds a CallKit transaction and does not request it. The hold callback is already inside a CallKit action.
-- App `lib/` still has many debug `print(` calls that do not print tokens or signatures.
+- `setHold` still builds a CallKit transaction and does not request it.
+- GetX stays.
 
 ## Blocked on private packages
 
@@ -47,10 +62,6 @@ These are still git dependencies on `ssh.git.energy`:
 - `core_flutter_lint`
 
 `flutter_ed448` is a transitive git dependency in `pubspec.lock`, not a direct pubspec entry.
-
-A local `heyo_wifi_direct` 0.0.1 tree was found. Heyo asks for ref `faster_wifi_research`. That local tree was not wired. No local trees were found for the other private packages.
-
-The files that import a private package still cannot be type-checked cleanly without those packages.
 
 ## Not claimed
 

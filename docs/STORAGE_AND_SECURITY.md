@@ -10,19 +10,16 @@ The hard-coded account password is unchanged.
 
 ## Logs
 
-`p2p_node.dart` sets `printLogs: false`. These prints were removed:
+`p2p_node.dart` sets `printLogs: false`. Remaining `print(` calls in `lib/` now go through `AppLog`, which takes an event name and safe fields. Tokens, keys, seeds, SDP, and message bodies are not logged.
 
-- VoIP token in `AppDelegate.swift` and `ios_call_kit_provider.dart`
-- FCM token, FCM signature, and CorePass signature in `app_notification_provider.dart`
-- Delegated credential signature in `intro_repo.dart`
-- P2P request body in `libp2p_connection_contractor.dart`
-- Combined core id, peer id, and addresses after peer id arrives
-- ICE server map in `signaling.dart`
-- Wi-Fi Direct message body on send
-- Call intent in `NSUserActivity.swift`
+`.gitlab-ci.yml` no longer echoes `SSH_PRIVATE_KEY`.
 
-Other `print(` calls remain. `.gitlab-ci.yml` no longer echoes `SSH_PRIVATE_KEY`.
+## TURN
+
+`web_rtc_connection_manager.dart`, `signaling.dart`, and `web_rtc_call_connection_manager.dart` read ICE servers from `--dart-define`. The old TURN values are still in git history and must be changed on the server.
 
 ## Private key
 
 `p2p_node.dart` still sends the private key to the native layer. That is required by the current node API. Native logs were not inspectable.
+
+The full app was not built or run.

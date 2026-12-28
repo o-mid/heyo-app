@@ -1,6 +1,6 @@
 # Calls
 
-Calls use a separate WebRTC signalling path from chat. TURN values stay in source. This pass does not move them.
+Calls use a separate WebRTC signalling path from chat. TURN host, username, and password come from `--dart-define` (`TURN_URL`, `TURN_USERNAME`, `TURN_PASSWORD`). The old values are still in git history and must be changed on the server. They are not printed.
 
 ## CallKit
 
@@ -13,3 +13,5 @@ Hold from the CallKit UI still goes through `setHold`, which builds a transactio
 ## Push
 
 A non-VoIP PushKit callback now calls `completion()`. The VoIP token is no longer printed from `AppDelegate.swift` or from `ios_call_kit_provider.dart`.
+
+The full app was not built or run.

@@ -2,13 +2,15 @@
 
 Heyo is a Flutter messenger. Chat traffic goes peer to peer over libp2p signalling and WebRTC data channels. Calls use a second WebRTC path. Chat history is stored locally in Sembast.
 
+A team built Heyo. The December 2026 work was done with AI assistance.
+
 ## Layers
 
 - `lib/app/modules` and `lib/modules` hold the Flutter UI, GetX controllers, and platform adapters.
-- `packages/messaging_core` holds message models, the message store, incoming handling, the outbox, request tracking, and session choice. It has no Flutter, GetX, WebRTC, or private-package import.
-- Thin adapters in the app convert JSON between the old Flutter models and `messaging_core`. The live incoming path uses `AppChatDirectory`. `AppDataSender` and `AppCurrentIdentity` implement the core ports, but send and identity still go through the existing connection and account classes.
+- `packages/messaging_core` holds message models, the message store, incoming handling, the outbox, request tracking, and session handshake. It has no Flutter, GetX, WebRTC, or private-package import. Test fakes live under `packages/messaging_core/test`.
+- `ReceivedMessageDataProcessor` calls `DataHandler.handleIncoming`, which uses `IncomingMessageHandler` and `AppDataSender`. `AppChatDirectory` is the chat store adapter.
 
-The Flutter message models under `lib/app/modules/messages/data/models` stay. UI and JSON conversion still call them.
+The Flutter message models under `lib/app/modules/messages/data/models` stay. UI and JSON conversion still call them. Confirm JSON still has `messageId` and `status`. New confirms also carry `kind` and `operationId`.
 
 ## State
 
@@ -20,4 +22,4 @@ The app database file is `heyo.db`, version 1, unencrypted. `messaging_core` add
 
 ## What this pass cannot prove
 
-The real app still depends on private git packages. Type checks run in a scratch copy with those packages removed. That copy is not a build.
+The real app still depends on private git packages. Type checks run in a scratch copy with those packages removed. That copy is not a build. The full app was not built or run.
