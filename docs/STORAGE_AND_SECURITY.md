@@ -10,7 +10,7 @@ The hard-coded account password is unchanged.
 
 ## Logs
 
-`p2p_node.dart` sets `printLogs: false`. Remaining `print(` calls in `lib/` now go through `AppLog`, which takes an event name and safe fields. Tokens, keys, seeds, SDP, and message bodies are not logged.
+`p2p_node.dart` sets `printLogs: false`. Remaining `print(` and `debugPrint(` calls in `lib/` now go through `AppLog`, which takes an event name and safe fields. Tokens, keys, seeds, SDP, call request bodies, and message bodies are not logged. One commented `debugPrint` remains in `p2p_node_manager.dart`.
 
 `.gitlab-ci.yml` no longer echoes `SSH_PRIVATE_KEY`.
 

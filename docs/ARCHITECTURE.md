@@ -7,7 +7,7 @@ A team built Heyo. The December 2026 work was done with AI assistance.
 ## Layers
 
 - `lib/app/modules` and `lib/modules` hold the Flutter UI, GetX controllers, and platform adapters.
-- `packages/messaging_core` holds message models, the message store, incoming handling, the outbox, request tracking, and session handshake. It has no Flutter, GetX, WebRTC, or private-package import. Test fakes live under `packages/messaging_core/test`.
+- `packages/messaging_core` holds message models, the message store, incoming handling, the outbox, request tracking, and the live session rules. It has no Flutter, GetX, WebRTC, or private-package import. Test fakes live under `packages/messaging_core/test`.
 - `ReceivedMessageDataProcessor` calls `DataHandler.handleIncoming`, which uses `IncomingMessageHandler` and `AppDataSender`. `AppChatDirectory` is the chat store adapter.
 
 The Flutter message models under `lib/app/modules/messages/data/models` stay. UI and JSON conversion still call them. Confirm JSON still has `messageId` and `status`. New confirms also carry `kind` and `operationId`.

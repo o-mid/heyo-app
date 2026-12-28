@@ -12,9 +12,9 @@ Stale-session checks use the local creation time, not the parsed id.
 
 The larger core id starts the offer. Equal ids still start, so a session is not stuck.
 
-If the smaller id opens the chat first, it creates a session and sends an `initiate` request. The larger id starts the offer when that request arrives. If both sides open at once, the larger id keeps its offer.
+If the smaller id opens the chat first, it creates a session and sends an `initiate` request. The larger id starts the offer when that request arrives. If both sides open at once, the larger id keeps its own session and does not adopt the smaller id's connection id. Stale answers and ICE candidates with a different connection id are ignored on either peer. `LiveConnectionTable` is the session map `MultipleConnectionHandler` uses.
 
-`MultipleConnectionHandler._initiateSession` is the live path. `SyncMessages` opens chats through `getConnection`.
+`MultipleConnectionHandler._initiateSession` is the live path. `SyncMessages` opens chats through `getConnection`. The full app was not built or run.
 
 ## Request tracking
 

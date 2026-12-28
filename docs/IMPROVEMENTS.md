@@ -9,9 +9,9 @@ The full app was not built or run.
 
 | Area | Change | Verification |
 |---|---|---|
-| Session start | Smaller core id sends `initiate`; larger id offers | `part1_bugs_test.dart` |
-| Outbox resend | On connect, pending rows for that peer are resent | restart test in `part1_bugs_test.dart` |
-| Delete and reaction confirms | Receiver confirms with kind and operation id | two-handler test |
+| Session start | Smaller core id sends `initiate`; larger id offers. Both-open keeps the larger id session | `LiveSessionRules` test in `part1_bugs_test.dart` |
+| Outbox resend | On connect, pending rows for that peer are resent in write order | restart test and offline send-then-delete test |
+| Delete and reaction confirms | Receiver confirms with kind and a unique reaction operation id | two-handler test |
 | Confirm outbox | Only the confirmed kind is removed | two-handler test |
 | Membership | Incoming payload cannot change participants | core test; `DataHandler` no longer copies payload members |
 | Reactions | Peer may change only its own reaction | core test |
@@ -19,9 +19,12 @@ The full app was not built or run.
 | Transactions | Receive-and-save, reaction merge, local change plus outbox | core store transactions; app usecases |
 | Fakes | `messaging_core` lib no longer imports or exports fakes | core test |
 | TURN | `--dart-define` in the three WebRTC files | source change; values not printed |
-| Logs | Remaining `print(` calls go through `AppLog` with an event name and safe fields | source change |
+| Logs | Remaining `print(` and `debugPrint(` calls go through `AppLog` with an event name and safe fields | source change |
 | `.gitignore` | Root ignore file added | file added; tracked generated files listed below |
 | Docs | README and `docs/` match the code above | this pass |
+| Live location stop | Stop sharing writes the new end time to the store | source change; peer is not notified |
+| Account header | Core id and avatar rebuild after load; the hard-coded name is gone | source change |
+| Call offer glare | A second `initiate` does not start a second offer on the same session | source change |
 
 ## Tracked files to untrack later
 

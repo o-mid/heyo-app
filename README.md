@@ -16,8 +16,9 @@ On this branch, with `messaging_core` tests as the check:
 
 - Incoming messages are stored, confirmed, and merged without letting a peer rewrite someone else's reaction or membership.
 - Deletes and reactions are confirmed with a kind and an operation id. A second copy of the same confirm is safe.
-- The outbox keeps one row per recipient for a send, a delete, and a reaction. On reconnect the app resends those rows.
-- The smaller core id sends an `initiate` request so the larger id starts the offer. If both sides open at once, they still connect.
+- The outbox keeps one row per recipient for a send, a delete, and a reaction. On reconnect the app resends those rows in write order, so a delete cannot arrive before its message. Rows for the local id are not kept.
+- Each reaction carries its own operation id. Confirming an earlier reaction does not drop a later one.
+- The smaller core id sends an `initiate` request so the larger id starts the offer. If both sides open at once, the live handler keeps the larger id's session. That path is covered by `LiveSessionRules` tests. The app itself was not run.
 - Session ids stay numeric, because old peers still `int.parse` them.
 - TURN settings come from `--dart-define`. The old values are still in git history and must be changed on the server.
 
