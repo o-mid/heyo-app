@@ -4,6 +4,7 @@ import 'package:heyo/app/modules/messages/connection/domain/messaging_connection
 import 'package:heyo/app/modules/messages/connection/domain/messaging_connections_models.dart';
 
 import '../multiple_connections.dart';
+import 'package:heyo/app/modules/shared/utils/app_log.dart';
 
 class DataChannelMessagingConnection extends MessagingConnection {
   DataChannelMessagingConnection({required this.multipleConnectionHandler}) {
@@ -21,7 +22,7 @@ class DataChannelMessagingConnection extends MessagingConnection {
   void _init() {
     multipleConnectionHandler.onNewRTCSessionCreated = (rtcSession) async {
       rtcSession.onDataChannel = (dataChannel) {
-        print('connectionId ${rtcSession.connectionId} ${rtcSession.dc}');
+        AppLog.write('data-channel-open', {'connectionId': rtcSession.connectionId});
         dataChannel.onMessage = (data) async {
           _receivedDataStreamController.add(
             MessagingConnectionReceivedData(

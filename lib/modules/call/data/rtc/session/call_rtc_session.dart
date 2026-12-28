@@ -1,6 +1,7 @@
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:heyo/app/modules/web-rtc/web_rtc_call_connection_manager.dart';
 import 'package:heyo/modules/call/data/rtc/models.dart';
+import 'package:heyo/app/modules/shared/utils/app_log.dart';
 
 class CallRTCSession {
   CallRTCSession({
@@ -50,28 +51,27 @@ class CallRTCSession {
       if (event.track.kind == 'video') {
         _stream = event.streams[0];
         onAddRemoteStream?.call(_stream!);
-        print("bbbbbbbb CallRTCSession OnAddRemoteStream ${onAddRemoteStream}");
+        AppLog.write('call-remote-stream');
       }
     };
     pc!.onIceConnectionState = (RTCIceConnectionState state) {
-      print("CallRTCSession On ICE connection state changed => ${state}");
+      AppLog.write('call-ice-state', {'state': state.name});
       isConnected =
           (state == RTCIceConnectionState.RTCIceConnectionStateConnected);
       if (isConnected) {
         connected?.call();
       }
       if (state == RTCIceConnectionState.RTCIceConnectionStateFailed) {
-        print("CallRTCSession: Failed Ice");
+        AppLog.write('call-ice-failed');
         //onConnectionFailed.call(callId, remotePeer.remoteCoreId);
         pc!.restartIce();
       }
     };
     pc!.onConnectionState = (state) {
-      print(
-          "CallRTCSession onConnectionState for ${remotePeer.remoteCoreId} is: $state");
+      AppLog.write('call-connection-state', {'remoteCoreId': remotePeer.remoteCoreId, 'state': state.name});
     };
     pc!.onSignalingState = (RTCSignalingState state) {
-      print("CallRTCSession state for ${remotePeer.remoteCoreId} : $state");
+      AppLog.write('call-signaling-state', {'remoteCoreId': remotePeer.remoteCoreId, 'state': state.name});
       if (isConnectionStable()) {
         _setPeerCandidates();
       }
@@ -80,7 +80,7 @@ class CallRTCSession {
       onIceCandidate?.call(candidate, this);
     };
     pc!.onRemoveStream = (stream) {
-      print("CallRTCSession PC : onRemoveStream");
+      AppLog.write('call-remove-stream');
       onRemoveRemoteStream?.call(stream);
     };
   }

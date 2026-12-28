@@ -8,6 +8,7 @@ import 'package:heyo/app/modules/shared/data/providers/notifications/notificatio
 import 'package:heyo/modules/call/data/rtc/models.dart';
 import 'package:heyo/modules/call/data/rtc/session/call_rtc_session.dart';
 import 'package:heyo/modules/call/data/signaling/signaling_models.dart';
+import 'package:heyo/app/modules/shared/utils/app_log.dart';
 
 class CallSignaling {
   CallSignaling(
@@ -24,22 +25,18 @@ class CallSignaling {
     String? remotePeerId,
     String connectionId,
   ) async {
-    print(
-      "onMessage send $remotePeerId : $remoteCoreId : $connectionId : $eventType : $data ",
-    );
+    AppLog.write('call-signal-send', {'remoteCoreId': remoteCoreId, 'connectionId': connectionId, 'type': eventType});
     var request = {};
     request["type"] = eventType;
     request["data"] = data;
     request["command"] = CALL_COMMAND;
     request[CALL_ID] = connectionId;
-    print("P2PCommunicator: sendingSDP $remoteCoreId : $eventType");
+    AppLog.write('call-signal-sending', {'remoteCoreId': remoteCoreId, 'type': eventType});
     final requestSucceeded = await connectionContractor.sendMessage(
       _encoder.convert(request),
       RemotePeerData(remoteCoreId: remoteCoreId, remotePeerId: remotePeerId),
     );
-    print(
-      "P2PCommunicator: sendingSDP $remoteCoreId : $eventType : $requestSucceeded",
-    );
+    AppLog.write('call-signal-result', {'remoteCoreId': remoteCoreId, 'type': eventType, 'ok': requestSucceeded});
 
     return requestSucceeded;
   }

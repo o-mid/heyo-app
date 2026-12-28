@@ -23,6 +23,7 @@ import 'package:heyo/modules/call/domain/call_repository.dart';
 import 'package:heyo/modules/call/domain/models.dart';
 import 'package:heyo/modules/features/contact/usecase/get_contact_name_by_id_use_case.dart';
 import 'package:wakelock/wakelock.dart';
+import 'package:heyo/app/modules/shared/utils/app_log.dart';
 
 //enum CallViewType {
 //  stack,
@@ -194,7 +195,7 @@ class CallController extends GetxController with GetTickerProviderStateMixin {
     setDefaultAudioSource();
     await observeRemoteStreams();
 
-    print("Call type ${(args.isAudioCall)}");
+    AppLog.write('call-setup', {'isAudioCall': args.isAudioCall});
 
     await onChangeParticipant();
 
@@ -252,9 +253,7 @@ class CallController extends GetxController with GetTickerProviderStateMixin {
   }
 
   Future<void> createConnectedParticipantModel(CallStream callStream) async {
-    print(
-      " createConnectedParticipantModel : ${callStream.isAudioCall} : ${callStream.remoteStream}",
-    );
+    AppLog.write('call-participant-model', {'isAudioCall': callStream.isAudioCall, 'hasRemoteStream': callStream.remoteStream != null});
     RTCVideoRenderer? renderer;
     if (callStream.remoteStream != null) {
       renderer = RTCVideoRenderer();
@@ -352,14 +351,14 @@ class CallController extends GetxController with GetTickerProviderStateMixin {
 
   Future<void> observeRemoteStreams() async {
     final callStreams = await callRepository.getCallStreams();
-    print(" ${callStreams.length} : ${callRepository.hashCode}");
+    AppLog.write('call-streams', {'count': callStreams.length});
 
     callRepository
       ..onCallStreamReceived = (callStateView) {
         debugPrint(
           'bbbbbbbb onAddCallStream : $callStateView : ${callStateView.remoteStream} : ${callRepository.hashCode}',
         );
-        //print("calll ${_remoteRenderers} : $stream");
+        //AppLog.write('call-stream-added');
         //TODO refactor this if related to the call state
         if (!isInCall.value) {
           isInCall.value = true;
@@ -561,11 +560,11 @@ class CallController extends GetxController with GetTickerProviderStateMixin {
     if (earpieceInfo == null) {
       final firstSource = audioOutputs.first;
       selectedAudioOutput.value = firstSource;
-      print("Output selected 1");
+      AppLog.write('call-audio-fallback');
       callRepository.setAudioSource(firstSource.deviceId);
     } else {
       selectedAudioOutput.value = earpieceInfo;
-      print("Output selected 2");
+      AppLog.write('call-audio-earpiece');
       callRepository.setAudioSource(earpieceInfo.deviceId);
     }
   }

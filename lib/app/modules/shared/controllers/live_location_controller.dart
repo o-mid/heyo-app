@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:geolocator/geolocator.dart';
 import 'package:get/get.dart';
+import 'package:heyo/app/modules/shared/utils/app_log.dart';
 
 class LiveLocationController extends GetxController {
   StreamSubscription<Position>? positionStream;
@@ -20,7 +21,7 @@ class LiveLocationController extends GetxController {
     positionStream?.cancel();
     positionStream = Geolocator.getPositionStream().listen((position) {
       // Todo (libp2p): send updated location
-      print(ids);
+      AppLog.write('live-location-tick', {'count': ids.length});
     });
 
     Future.delayed(duration, () {

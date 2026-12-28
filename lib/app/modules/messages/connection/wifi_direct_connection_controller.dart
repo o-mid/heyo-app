@@ -53,15 +53,13 @@
 //     _initPlugin();
 
 //     // TODO remove debug output
-//     print('WifiDirectConnectionController(remoteId $remoteId): onInit()');
+//     AppLog.write('wifi-direct-on-init');
 //   }
 
 //   _initPlugin() {
 //     _heyoWifiDirect = wifiDirectWrapper.pluginInstance;
 //     if (_heyoWifiDirect == null) {
-//       print(
-//         "HeyoWifiDirect plugin not initialized! Wi-Fi Direct functionality may not be available",
-//       );
+//       AppLog.write('wifi-direct-plugin-missing');
 //     }
 //   }
 
@@ -70,7 +68,7 @@
 //   @override
 //   void onClose() {
 //     // TODO remove debug output
-//     print('WifiDirectConnectionController(remoteId $remoteId): onClose()');
+//     AppLog.write('wifi-direct-on-close');
 //     if (remoteId != null) _heyoWifiDirect?.disconnectPeer(remoteId!);
 //     remoteId = null;
 //     super.onClose();
@@ -80,18 +78,14 @@
 //   Future<void> initMessagingConnection({required String remoteId}) async {
 //     if (this.remoteId == remoteId) {
 //       // TODO remove debug output
-//       print(
-//         'WifiDirectConnectionController(remoteId $remoteId): initMessagingConnection -> already connected',
-//       );
+//       AppLog.write('wifi-direct-already-connected');
 //       return;
 //     }
 
 //     _initPlugin();
 
 //     // TODO remove debug output
-//     print(
-//       'WifiDirectConnectionController: initMessagingConnection($remoteId), status ${(_heyoWifiDirect!.peerList.peers[remoteId] as Peer).status.name}',
-//     );
+//     AppLog.write('wifi-direct-init');
 //     this.remoteId = remoteId;
 
 //     switch ((_heyoWifiDirect!.peerList.peers[remoteId] as Peer).status) {
@@ -110,7 +104,7 @@
 //   @override
 //   Future<void> sendTextMessage({required String text, required remoteCoreId}) async {
 //     // TODO remove debug output
-//     print('WifiDirectConnectionController(remoteId $remoteId): sendTextMessage($text)');
+//     AppLog.write('wifi-direct-send-text');
 
 //     // TODO needs to be optimized to remove the redundant null check _heyoWifiDirect
 //     _initPlugin();
@@ -129,9 +123,7 @@
 //     _initPlugin();
 
 //     // TODO implement binary sending
-//     print(
-//       'WifiDirectConnectionController(remoteId $remoteId): sendBinaryData() header ${sendingMessage.header.toString()}',
-//     );
+//     AppLog.write('wifi-direct-send-binary');
 
 //     _heyoWifiDirect!.sendBinaryData(
 //       receiver: remoteId!,
@@ -141,7 +133,7 @@
 //   }
 
 //   eventHandler(WifiDirectEvent event) {
-//     print('WifiDirectConnectionController(remoteId $remoteId): WifiDirect event: ${event.type}');
+//     AppLog.write('wifi-direct-event');
 //     switch (event.type) {
 //       case EventType.linkedPeer:
 //         remoteId = (event.message as Peer).coreID;
@@ -180,9 +172,7 @@
 //   }
 
 //   messageHandler(HeyoWifiDirectMessage message) {
-//     print(
-//       'WifiDirectConnectionController(remoteId $remoteId): binary: ${message.isBinary}, from ${message.senderId} to ${message.receiverId}',
-//     );
+//     AppLog.write('wifi-direct-message');
 
 //     MessageSession session = MessageSession(sid: Constants.coreID, cid: remoteId!, pid: remoteId);
 

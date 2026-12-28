@@ -20,7 +20,7 @@ class P2PCommunicator {
     final id = await FlutterP2pCommunicator.sendRequest(info: model);
     debugPrint('P2PCommunicator: sending data start $id');
     return p2pState.trackRequest(id);
-    // print("P2PCommunicator: sending data finish $id");
+    // AppLog.write('p2p-send-finish', {'id': id});
   }
 
   Future<bool> sendSDP(

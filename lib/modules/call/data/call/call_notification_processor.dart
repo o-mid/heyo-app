@@ -7,6 +7,7 @@ import 'package:heyo/app/modules/shared/utils/extensions/map.extension.dart';
 import 'package:heyo/app/routes/app_pages.dart';
 import 'package:heyo/modules/call/data/call_requests_processor.dart';
 import 'package:heyo/modules/call/data/model/notification_call_model.dart';
+import 'package:heyo/app/modules/shared/utils/app_log.dart';
 
 class CallProcessor {
   static int callNotificationId = 10;
@@ -28,7 +29,7 @@ class CallProcessor {
   }) {
     final callData = NotificationCallModel.fromJson(data);
 
-    print("CALL Notification : $isBackgroundNotification");
+    AppLog.write('call-notification', {'background': isBackgroundNotification});
     if ([Routes.INCOMING_CALL, Routes.CALL].contains(Get.currentRoute)) {
       /// could be moved to call requests processor
       /// in future, we have to show a missed call if caller is different from

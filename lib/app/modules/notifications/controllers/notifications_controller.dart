@@ -26,6 +26,7 @@ import '../../shared/utils/constants/colors.dart';
 import '../../shared/utils/constants/notifications_constant.dart';
 import '../../shared/utils/permission_flow.dart';
 import '../data/models/notifications_payload_model.dart';
+import 'package:heyo/app/modules/shared/utils/app_log.dart';
 
 class NotificationsController extends GetxController with WidgetsBindingObserver {
   NotificationsController({
@@ -138,10 +139,10 @@ class NotificationsController extends GetxController with WidgetsBindingObserver
       isAppOnBackground.value = true;
     } else if (state == AppLifecycleState.paused) {
       isAppOnBackground.value = true;
-      print('app is in background');
+      AppLog.write('app-background');
       // app is in background
     } else if (state == AppLifecycleState.resumed) {
-      print('app is resumed');
+      AppLog.write('app-resumed');
       isAppOnBackground.value = false;
       // app is resumed
     }
@@ -172,8 +173,8 @@ class NotificationsController extends GetxController with WidgetsBindingObserver
       if (receivedAction.payload != null) {
         final payload =
             NotificationsPayloadModel.fromJson(receivedAction.payload as Map<String, dynamic>);
-        print(payload);
-        print(payload);
+        AppLog.write('notification-reply', {'chatId': payload.chatId});
+        AppLog.write('notification-reply', {'chatId': payload.chatId});
         final userChatModel = await chatHistoryRepo.getChat(payload.chatId);
         if (userChatModel != null) {
           // Get.find<MessagesController>().initMessagingConnection();

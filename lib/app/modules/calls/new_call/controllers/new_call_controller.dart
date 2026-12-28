@@ -12,6 +12,7 @@ import 'package:heyo/app/modules/shared/utils/extensions/string.extension.dart';
 import 'package:heyo/app/modules/shared/widgets/qr_scan_view.dart';
 import 'package:heyo/generated/locales.g.dart';
 import 'package:heyo/modules/features/contact/domain/models/contact_model/contact_model.dart';
+import 'package:heyo/app/modules/shared/utils/app_log.dart';
 
 class NewCallController extends GetxController {
   NewCallController({
@@ -68,7 +69,7 @@ class NewCallController extends GetxController {
       }
       groupedContact[firstChar]!.add(contact);
     }
-    print(groupedContact);
+    AppLog.write('new-call-contacts-grouped', {'groups': groupedContact.length});
   }
 
   Future<void> _listenToContactsToUpdateName() async {

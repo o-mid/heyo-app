@@ -51,8 +51,8 @@ class PinCodeView extends GetView<PinCodeController> {
                   PinCodeTextField(
                     controller: controller.pinCodeController,
                     onCompleted: (CompletedText) {
-                      // print("Completed");
-                      // print(CompletedText);
+                      // AppLog.write('pin-completed');
+                      // AppLog.write('pin-completed');
                       controller.onCompleted(CompletedText);
                     },
                     inputFormatters: [

@@ -5,6 +5,7 @@ import 'package:heyo/modules/call/domain/call_repository.dart';
 import 'package:heyo/modules/call/domain/models.dart';
 import 'package:heyo/app/modules/calls/shared/data/models/all_participant_model/all_participant_model.dart';
 import 'package:heyo/app/modules/shared/utils/extensions/core_id.extension.dart';
+import 'package:heyo/app/modules/shared/utils/app_log.dart';
 
 class WebRTCCallRepository implements CallRepository {
   WebRTCCallRepository({required this.callConnectionsHandler}) {
@@ -25,8 +26,7 @@ class WebRTCCallRepository implements CallRepository {
         onRemoveStream?.call(coreId);
       }
       ..onAddRemoteStream = ((callRTCSession) {
-        print(
-            "bbbbbbbb ioj in webrtc Repo ${callRTCSession.getStream()} : ${this.hashCode}");
+        AppLog.write('call-stream-received');
         onCallStreamReceived?.call(
           CallStream(
               coreId: callRTCSession.remotePeer.remoteCoreId,

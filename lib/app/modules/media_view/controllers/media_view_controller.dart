@@ -10,6 +10,7 @@ import 'package:photo_view/photo_view.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../messages/data/models/messages/message_model.dart';
+import 'package:heyo/app/modules/shared/utils/app_log.dart';
 
 class MediaViewController extends GetxController {
   PhotoViewScaleStateController photoViewController;
@@ -66,13 +67,13 @@ class MediaViewController extends GetxController {
   List<String> paths = [];
   Future<void> _saveVideo(String path) async {
     await GallerySaver.saveVideo(path).then((value) {
-      print(value);
+      AppLog.write('save-video', {'ok': value});
     });
   }
 
   Future<void> _saveImage(String path) async {
     await GallerySaver.saveImage(path).then((value) {
-      print(value);
+      AppLog.write('save-image', {'ok': value});
     });
   }
 

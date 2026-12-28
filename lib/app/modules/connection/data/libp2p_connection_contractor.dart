@@ -9,6 +9,7 @@ import 'package:heyo/app/modules/p2p_node/p2p_communicator.dart';
 import 'package:heyo/app/modules/p2p_node/p2p_node_manager.dart';
 import 'package:heyo/app/modules/shared/utils/extensions/string.extension.dart';
 import 'package:heyo/app/modules/connection/domain/connection_models.dart';
+import 'package:heyo/app/modules/shared/utils/app_log.dart';
 
 class LibP2PConnectionContractor extends ConnectionContractor {
   LibP2PConnectionContractor({
@@ -91,7 +92,7 @@ class LibP2PConnectionContractor extends ConnectionContractor {
   ) async {
     // checks the type of the request and sends it to signalling or messaging accordingly
     var mapData = _decoder.convert(request) as Map<String, dynamic>;
-    print("onRequestReceived $mapData : ${mapData['command']} : $remoteCoreId");
+    AppLog.write('p2p-request', {'command': mapData['command'], 'type': mapData['type'], 'remoteCoreId': remoteCoreId});
 
     if (mapData['command'] == "call_connection") {
       _streamController.add(

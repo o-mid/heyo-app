@@ -22,6 +22,7 @@ import '../../../../modules/features/contact/data/local_contact_repo.dart';
 import '../../shared/data/repository/account/account_repository.dart';
 import '../../shared/utils/constants/colors.dart';
 import '../../shared/utils/constants/textStyles.dart';
+import 'package:heyo/app/modules/shared/utils/app_log.dart';
 
 class NewGroupChatController extends GetxController {
   NewGroupChatController({
@@ -194,7 +195,7 @@ class NewGroupChatController extends GetxController {
 
   Future<void> _navigateToMessages() async {
     final chatId = ChatIdGenerator.generate();
-    print(chatId);
+    AppLog.write('group-chat-created', {'chatId': chatId});
 
     final selfCoreId = await accountInfoRepo.getUserAddress() ?? "";
 

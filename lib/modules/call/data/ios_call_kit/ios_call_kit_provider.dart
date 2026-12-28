@@ -14,6 +14,7 @@ import 'package:heyo/modules/call/domain/call_repository.dart';
 import 'package:heyo/modules/features/contact/domain/contact_repo.dart';
 import 'package:heyo/modules/features/contact/usecase/get_contact_by_id_use_case.dart';
 import 'package:uuid/uuid.dart';
+import 'package:heyo/app/modules/shared/utils/app_log.dart';
 
 class CallKitProvider {
   CallKitProvider({
@@ -178,8 +179,8 @@ class CallKitProvider {
         }
         callback(event);
       });
-    } on Exception catch (e) {
-      print(e);
+    } on Exception catch (_) {
+      AppLog.write('callkit-event-error', {'errorType': _.runtimeType.toString()});
     }
   }
 }

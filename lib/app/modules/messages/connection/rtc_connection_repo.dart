@@ -8,6 +8,7 @@ import 'package:heyo/app/modules/messages/connection/domain/messaging_connection
 import 'package:heyo/app/modules/messages/connection/models/models.dart';
 import '../utils/binary_file_receiving_state.dart';
 import 'models/data_channel_message_model.dart';
+import 'package:heyo/app/modules/shared/utils/app_log.dart';
 
 class RTCMessagingConnectionRepository extends ConnectionRepository {
   RTCMessagingConnectionRepository({
@@ -50,7 +51,7 @@ class RTCMessagingConnectionRepository extends ConnectionRepository {
         ),
       );
     } catch (e) {
-      print("Failed to send message to $remoteCoreId: $e");
+      AppLog.write('rtc-send-failed', {'remoteCoreId': remoteCoreId, 'errorType': e.runtimeType.toString()});
     }
   }
 
@@ -65,9 +66,7 @@ class RTCMessagingConnectionRepository extends ConnectionRepository {
   Future<void> _observeMessagingStatus(RTCSession rtcSession) async {
     await _applyConnectionStatus(rtcSession.rtcSessionStatus, rtcSession.remotePeer.remoteCoreId);
 
-    print(
-      "onConnectionState for observe ${rtcSession.rtcSessionStatus} ${rtcSession.connectionId}",
-    );
+    AppLog.write('rtc-observe-status', {'status': rtcSession.rtcSessionStatus.name, 'connectionId': rtcSession.connectionId});
     rtcSession.onNewRTCSessionStatus = (status) async {
       await _applyConnectionStatus(status, rtcSession.remotePeer.remoteCoreId);
     };
@@ -81,7 +80,7 @@ class RTCMessagingConnectionRepository extends ConnectionRepository {
       case RTCSessionStatus.connected:
         {
           connectivityStatus.value = ConnectivityStatus.justConnected;
-          print(ConnectivityStatus.justConnected);
+          AppLog.write('rtc-just-connected');
           //await setConnectivityOnline();
           break;
         }
@@ -128,14 +127,14 @@ class RTCMessagingConnectionRepository extends ConnectionRepository {
     String remoteId,
   ) async {
     try {
-      print("Initializing connection with $remoteId");
+      AppLog.write('rtc-init-connection', {'remoteId': remoteId});
       dataChannelMessagingConnection.init(
         WebRTCConnectionInitData(
           remoteId: remoteId,
         ),
       );
     } catch (e) {
-      print("Failed to initialize connection with $remoteId: $e");
+      AppLog.write('rtc-init-failed', {'remoteId': remoteId, 'errorType': e.runtimeType.toString()});
     }
   }
 }

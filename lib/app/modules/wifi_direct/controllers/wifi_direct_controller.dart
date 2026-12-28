@@ -13,6 +13,7 @@ import '../../../../generated/assets.gen.dart';
 import '../../../../generated/locales.g.dart';
 import '../../messages/connection/wifi_direct_connection_repo.dart';
 import '../../messages/connection/wifi_direct_connection_controller.dart';
+import 'package:heyo/app/modules/shared/utils/app_log.dart';
 
 class WifiDirectController extends GetxController {
   WifiDirectController({
@@ -47,8 +48,7 @@ class WifiDirectController extends GetxController {
     _heyoWifiDirect ?? _initializePlugin();
 
     //TODO remove debug print
-    print(
-        "WifiDirectController: onInit(). Is _heyoWifiDirect.consumerEventSource.hasListener -> ${_heyoWifiDirect?.consumerEventSource.hasListener}");
+    AppLog.write('wifi-direct-controller-init', {'hasListener': _heyoWifiDirect?.consumerEventSource.hasListener});
 
     _eventListener = _heyoWifiDirect!.consumerEventSource.stream
         .listen((event) => eventHandler(event));
@@ -58,8 +58,7 @@ class WifiDirectController extends GetxController {
     wifiDirectEnabled.value = await _heyoWifiDirect!.isWifiDirectEnabled();
 
     //TODO remove debug print
-    print(
-        "WifiDirectController: onInit() wifiDirectEnabled value $wifiDirectEnabled");
+    AppLog.write('wifi-direct-enabled', {'enabled': wifiDirectEnabled.value});
 
     super.onInit();
   }
@@ -99,16 +98,14 @@ class WifiDirectController extends GetxController {
   }
 
   eventHandler(WifiDirectEvent event) {
-    print(
-        'WifiDirectController: WifiDirect event: ${event.type}, ${event.dateTime}');
+    AppLog.write('wifi-direct-controller-event', {'type': event.type});
 
     switch (event.type) {
       // Refresh information about wifi-direct available peers
       case EventType.peerListRefresh:
         // PeerList peerList = signaling.wifiDirectPlugin.peerList;
         Map<String, Peer> peersAvailable = (event.message as PeerList).peers;
-        print(
-            'WifiDirectController: peerListRefresh: ${peersAvailable.toString()}');
+        AppLog.write('wifi-direct-peer-refresh', {'count': peersAvailable.length});
         _peersToUsers(peersAvailable);
         break;
 
@@ -118,8 +115,7 @@ class WifiDirectController extends GetxController {
         /*(wifiDirectConnectionController.connectionRepo as WiFiDirectConnectionRepoImpl)
             .handleWifiDirectEvents(event);*/
 
-        print(
-            'WifiDirectController: linked to ${(event.message as Peer).multiAddress}');
+        AppLog.write('wifi-direct-linked');
         break;
 
       case EventType.groupStopped:
@@ -129,7 +125,7 @@ class WifiDirectController extends GetxController {
         /* (wifiDirectConnectionController.connectionRepo as WiFiDirectConnectionRepoImpl)
             .handleWifiDirectEvents(event);*/
 
-        print('WifiDirectController: Wifi-direct group stopped');
+        AppLog.write('wifi-direct-group-stopped');
         break;
 
       default:

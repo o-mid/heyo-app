@@ -66,6 +66,7 @@ import '../data/usecases/delete_message_usecase.dart';
 import '../data/usecases/update_message_usecase.dart';
 import '../../../../modules/features/contact/data/local_contact_repo.dart';
 import '../domain/message_repository.dart';
+import 'package:heyo/app/modules/shared/utils/app_log.dart';
 
 class MessagesController extends GetxController {
   MessagesController(
@@ -178,7 +179,7 @@ class MessagesController extends GetxController {
     connectionType = args.connectionType;
 
     _setChatId();
-    print(chatId);
+    AppLog.write('messages-open', {'chatId': chatId});
   }
 
   void _setChatId() {
@@ -733,7 +734,7 @@ class MessagesController extends GetxController {
   Future<void> openCameraPicker(BuildContext context) async {
     try {} catch (e) {
       if (kDebugMode) {
-        print(e);
+        AppLog.write('camera-picker-error', {'errorType': e.runtimeType.toString()});
       }
     }
   }
@@ -813,7 +814,7 @@ class MessagesController extends GetxController {
     // eles scroll to last position
 
     if (chatModel != null) {
-      print("scrolling to last position");
+      AppLog.write('messages-scroll-last');
 
       lastReadRemoteMessagesId.value = chatModel!.lastReadMessageId;
       scrollPositionMessagesId.value = chatModel!.scrollPosition;
@@ -822,7 +823,7 @@ class MessagesController extends GetxController {
       //isListLoaded.value = true;
     } else {
       isListLoaded.value = true;
-      print("ListLoaded");
+      AppLog.write('messages-list-loaded');
 
       chatModel = ChatHistoryModel(
         id: chatId,
@@ -836,7 +837,7 @@ class MessagesController extends GetxController {
   }
 
   Future<void> saveCoreIdToClipboard() async {
-    print("chat Id : $chatId");
+    AppLog.write('copy-chat-id', {'chatId': chatId});
     await _copyToClipboard(chatId);
     _displaySnackbar(LocaleKeys.ShareableQrPage_copiedToClipboardText.tr);
   }
@@ -890,11 +891,11 @@ class MessagesController extends GetxController {
       if (!isFromMe) {
         currentRemoteMessagesIndex.value = itemIndex;
 
-        // print("currentItemIndex.value: ${currentRemoteMessagesIndex.value}");
-        // print("lastReadRemoteMessagesIndex.value: ${lastReadRemoteMessagesIndex.value}");
+        // AppLog.write('messages-visible-index');
+        // AppLog.write('messages-last-read-index');
 
         if (currentRemoteMessagesIndex.value > lastReadRemoteMessagesIndex.value) {
-          // print("lastReadRemoteMessagesKey.value ${lastReadRemoteMessagesId.value}");
+          // AppLog.write('messages-last-read-id');
 
           //  checks if its status is read or not
           // if its not read, it will toogleMessageReadStatus
