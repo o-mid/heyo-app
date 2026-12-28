@@ -455,6 +455,82 @@ void main() {
     );
   });
 
+  test('a failed outbox write rolls back the matching local message write',
+      () async {
+    final db = await openDb(
+      'part1-atomic-${DateTime.now().microsecondsSinceEpoch}',
+    );
+    final store = MessageStore(db);
+    final chats = ChatDirectory();
+    await seedChat(chats, smallId, largeId);
+    final handler = IncomingMessageHandler(
+      messages: store,
+      chats: chats,
+      selfCoreId: smallId,
+      clock: FakeClock(DateTime.utc(2024, 6, 1)),
+      outbox: _FailingOutboxStore(db),
+    );
+
+    await expectLater(
+      handler.sendLocalMessage(
+        message: textMessage(id: 'atom-fail', chatId: chatId, text: 'one'),
+        chatId: chatId,
+        remoteCoreIds: [smallId, largeId],
+        chatName: 'AB',
+      ),
+      throwsA(isA<StateError>()),
+    );
+    expect(
+      await store.getMessageById(messageId: 'atom-fail', chatId: chatId),
+      isNull,
+    );
+    expect(await handler.pendingOutbox(chatId), isEmpty);
+
+    await store.createMessage(
+      message: textMessage(
+        id: 'atom-del',
+        chatId: chatId,
+        isFromMe: true,
+        status: MessageStatus.delivered,
+      ),
+      chatId: chatId,
+    );
+    await expectLater(
+      handler.deleteForEveryone(
+        chatId: chatId,
+        messageIds: ['atom-del'],
+        remoteCoreIds: [smallId, largeId],
+        chatName: 'AB',
+      ),
+      throwsA(isA<StateError>()),
+    );
+    expect(
+      await store.getMessageById(messageId: 'atom-del', chatId: chatId),
+      isNotNull,
+    );
+
+    final react = textMessage(
+      id: 'atom-react',
+      chatId: chatId,
+      isFromMe: true,
+      status: MessageStatus.delivered,
+    );
+    await store.createMessage(message: react, chatId: chatId);
+    await expectLater(
+      handler.toggleReaction(
+        message: react,
+        emoji: '👍',
+        chatId: chatId,
+        remoteCoreIds: [smallId, largeId],
+        chatName: 'AB',
+      ),
+      throwsA(isA<StateError>()),
+    );
+    final stored =
+        await store.getMessageById(messageId: 'atom-react', chatId: chatId);
+    expect(stored!.reactions['👍']?.users ?? const <String>[], isEmpty);
+  });
+
   test('messaging_core lib does not import or export fakes', () {
     final lib = Directory('lib');
     final dartFiles = lib
@@ -629,5 +705,14 @@ class _QueueSender implements DataSender {
     required String payload,
   }) async {
     _send(remoteCoreId, payload);
+  }
+}
+
+class _FailingOutboxStore extends OutboxStore {
+  _FailingOutboxStore(super.db);
+
+  @override
+  Future<void> put(OutboxRow row, {DatabaseClient? client}) async {
+    throw StateError('forced outbox failure');
   }
 }
