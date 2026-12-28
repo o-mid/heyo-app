@@ -8,8 +8,12 @@ class RemotePeer {
   RemotePeer({required this.remoteCoreId, required this.remotePeerId});
 }
 
+int _connectionIdSequence = 0;
+
 ConnectionId generateConnectionId() {
-  return '${DateTime.now().millisecondsSinceEpoch}';
+  _connectionIdSequence += 1;
+  // Old peers still int.parse this id, so it stays numeric.
+  return '${DateTime.now().millisecondsSinceEpoch}$_connectionIdSequence';
 }
 
 ChatId generateChatId() {
@@ -21,7 +25,7 @@ typedef ChatId = String;
 
 extension RTCInfo on ConnectionId {
   int getTimeStamp() {
-    return int.parse(this);
+    return int.tryParse(this) ?? 0;
   }
 }
 
@@ -33,7 +37,8 @@ class RTCSession {
     required this.remotePeer,
     required this.onConnectionFailed,
   }) {
-    timeStamp = connectionId.getTimeStamp();
+    // Stale checks use local creation time. The id is only a numeric token.
+    timeStamp = DateTime.now().millisecondsSinceEpoch;
   }
 
   late int timeStamp;
@@ -62,7 +67,11 @@ class RTCSession {
   Function(RTCSession)? onRTCSessionConnected;
 
   void send(String text) {
-    dc?.send(RTCDataChannelMessage(text));
+    final channel = dc;
+    if (channel == null) {
+      throw StateError('data channel is not open');
+    }
+    channel.send(RTCDataChannelMessage(text));
   }
 
   void init() {

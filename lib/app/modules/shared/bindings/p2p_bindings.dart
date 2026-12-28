@@ -106,6 +106,7 @@ class P2PBindings with HighPriorityBindings, NormalPriorityBindings {
       ..put(
         MultipleConnectionHandler(
           connectionContractor: Get.find(),
+          accountInfoRepo: Get.find(),
           singleWebRTCConnection: SingleWebRTCConnection(
             connectionContractor: Get.find(),
             webRTCConnectionManager: WebRTCConnectionManager(),

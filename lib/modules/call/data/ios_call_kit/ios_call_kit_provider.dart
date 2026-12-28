@@ -97,11 +97,8 @@ class CallKitProvider {
   }
 
   Future<void> getDevicePushTokenVoIP() async {
-    final devicePushTokenVoIP =
-        await FlutterIosCallKit.getDevicePushTokenVoIP();
-    debugPrint('🟩 CallKitProvider:  Push Token VoIP');
-    debugPrint('------------------ Push Token VoIP ---------------------');
-    debugPrint(devicePushTokenVoIP.toString());
+    await FlutterIosCallKit.getDevicePushTokenVoIP();
+    debugPrint('🟩 CallKitProvider:  Push Token VoIP received');
   }
 
   @override

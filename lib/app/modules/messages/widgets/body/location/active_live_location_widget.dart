@@ -46,7 +46,7 @@ class _ActiveLiveLocationState extends State<ActiveLiveLocationWidget> {
     longitude = widget.message.longitude;
 
     positionStream = Geolocator.getPositionStream().listen((position) {
-      if (!isMapReady) {
+      if (!isMapReady || !widget.message.isFromMe) {
         return;
       }
       setState(() {
@@ -79,6 +79,7 @@ class _ActiveLiveLocationState extends State<ActiveLiveLocationWidget> {
       latitude: latitude,
       longitude: longitude,
       includeLeading: true,
+      trackReader: widget.message.isFromMe,
       actionButton: widget.message.isFromMe
           ? Padding(
               padding: EdgeInsets.symmetric(horizontal: 8.w),

@@ -2,6 +2,8 @@ import 'package:heyo/app/modules/connection/domain/connection_models.dart';
 import 'package:heyo/app/modules/messages/connection/models/models.dart';
 import 'package:heyo/app/modules/connection/domain/connection_contractor.dart';
 import 'package:heyo/app/modules/messages/connection/single_webrtc_connection.dart';
+import 'package:heyo/app/modules/shared/data/repository/account/account_repository.dart';
+import 'package:messaging_core/messaging_core.dart' as core;
 
 class MultipleConnectionHandler {
   Map<ConnectionId, RTCSession> connections = {};
@@ -9,10 +11,13 @@ class MultipleConnectionHandler {
   Function(RTCSession)? onNewRTCSessionCreated;
   Function(RTCSession)? onRTCSessionConnected;
   final ConnectionContractor connectionContractor;
+  final AccountRepository accountInfoRepo;
+  String? selfCoreId;
 
   MultipleConnectionHandler({
     required this.singleWebRTCConnection,
     required this.connectionContractor,
+    required this.accountInfoRepo,
   }) {
     connectionContractor.getMessageStream().listen((event) {
       if (event is ChatMultipleConnectionDataReceived) {
@@ -189,12 +194,16 @@ class MultipleConnectionHandler {
       null,
     );
 
-    // if (selfCoreId.compareTo(remoteCoreId) > 0) {
-    singleWebRTCConnection.startSession(rtcSession);
-
-    ///  } else {
-    //   singleWebRTCConnection.initiateSession(rtcSession);
-    // }
+    selfCoreId ??= await accountInfoRepo.getUserAddress();
+    final self = selfCoreId;
+    final choice = core.SessionChoice(
+      clock: const core.SystemClock(),
+      selfCoreId: self ?? '',
+    );
+    if (self == null ||
+        choice.shouldStartOffer(selfCoreId: self, remoteCoreId: remoteCoreId)) {
+      singleWebRTCConnection.startSession(rtcSession);
+    }
 
     return rtcSession;
   }
@@ -217,6 +226,9 @@ class MultipleConnectionHandler {
       case offer:
         {
           final connectionId = mapData[CONNECTION_ID] as String;
+          if (!core.isNumericConnectionId(connectionId)) {
+            return;
+          }
 
           RTCSession rtcSession = await _getConnection(
             connectionId,
@@ -231,6 +243,9 @@ class MultipleConnectionHandler {
       case answer:
         {
           final String connectionId = mapData[CONNECTION_ID] as String;
+          if (!core.isNumericConnectionId(connectionId)) {
+            return;
+          }
 
           RTCSession rtcSession = await _getConnection(
             connectionId,
@@ -245,6 +260,9 @@ class MultipleConnectionHandler {
       case candidate:
         {
           final String connectionId = mapData[CONNECTION_ID] as String;
+          if (!core.isNumericConnectionId(connectionId)) {
+            return;
+          }
 
           RTCSession rtcSession = await _getConnection(
             connectionId,

@@ -41,7 +41,14 @@ class SyncMessages {
   void _sendUnsentMessages() {
     multipleConnectionHandler.onRTCSessionConnected = (rtcSession) async {
       print("syncMessages: onRTCSessionConnected: ${rtcSession.connectionId} ");
-      await Future.delayed(Duration(seconds: 5));
+      final deadline = DateTime.now().add(const Duration(seconds: 15));
+      while (!rtcSession.isDataChannelConnectionAvailable &&
+          DateTime.now().isBefore(deadline)) {
+        await Future.delayed(const Duration(milliseconds: 100));
+      }
+      if (!rtcSession.isDataChannelConnectionAvailable) {
+        return;
+      }
       List<ChatHistoryModel> userChats =
           await chatHistoryRepo.getChatsFromUserId(rtcSession.remotePeer.remoteCoreId);
 
@@ -81,6 +88,8 @@ class SyncMessages {
   void _initiateConnections() async {
     p2pState.advertise.listen((advertised) async {
       if (advertised) {
+        multipleConnectionHandler.selfCoreId =
+            await accountInfo.getUserAddress();
         for (final value in await chatHistoryRepo.getAllChats()) {
           print('syncMessages : _initiateConnections : getConnection');
           for (final element in value.participants) {

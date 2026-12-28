@@ -1,4 +1,11 @@
+## History
+
+A team built Heyo from 2022 to 2024. The original code is at tag `original-2024`. In December 2026 the project was revisited on branch `modernise`.
+
+See `docs/ARCHITECTURE.md`, `docs/P2P.md`, `docs/MESSAGING.md`, `docs/CALLS.md`, `docs/STORAGE_AND_SECURITY.md`, `docs/TESTING.md`, and `docs/IMPROVEMENTS.md`.
+
 ## **Create a New Model with freezed and json_serializable**
+
 
 Create a new Dart file for your model, for example, **`my_model.dart`**:
 

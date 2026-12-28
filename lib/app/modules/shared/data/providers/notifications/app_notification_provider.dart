@@ -35,13 +35,9 @@ class AppNotificationProvider extends NotificationProvider {
     );
 
     if (signature == null) return false;
-    print("$fcmToken");
-    print("$signature");
 
     final corePassSignature = await libP2PStorageProvider.getSignature();
     final coreId = await libP2PStorageProvider.getCorePassCoreId();
-    print("$coreId");
-    print("$corePassSignature");
 
     final response = await networkRequest.post(
       path: 'notification-service/user/register',

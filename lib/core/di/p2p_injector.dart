@@ -106,6 +106,7 @@ class P2PInjector with HighPriorityInjector, NormalPriorityInjector {
       ..registerSingleton(
         MultipleConnectionHandler(
           connectionContractor: inject.get(),
+          accountInfoRepo: inject.get(),
           singleWebRTCConnection: SingleWebRTCConnection(
             connectionContractor: inject.get(),
             webRTCConnectionManager: WebRTCConnectionManager(),

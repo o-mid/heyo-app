@@ -40,6 +40,7 @@ class MessagingInjector with NormalPriorityInjector, HighPriorityInjector {
             contactRepository: inject.get<ContactRepo>(),
           ),
           accountInfoRepo: inject.get(),
+          appDatabaseProvider: inject.get<AppDatabaseProvider>(),
         ),
         //permanent: true,
       )
@@ -106,6 +107,7 @@ class MessagingInjector with NormalPriorityInjector, HighPriorityInjector {
             ),
             connectionRepository: inject.get<RTCMessagingConnectionRepository>(),
             processor: MessageProcessor(),
+            appDatabaseProvider: inject.get<AppDatabaseProvider>(),
           ),
         ),
       );

@@ -1,29 +1,23 @@
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
+import 'package:heyo/app/modules/messages/connection/data/app_chat_directory.dart';
 import 'package:heyo/app/modules/messages/connection/models/models.dart';
+import 'package:heyo/app/modules/shared/data/providers/database/app_database.dart';
+import 'package:messaging_core/messaging_core.dart' as core;
 import 'package:heyo/app/modules/messages/data/models/messages/image_message_model.dart';
-import 'package:heyo/app/modules/messages/data/models/messages/text_message_model.dart';
 import 'package:heyo/app/modules/messages/utils/extensions/messageModel.extension.dart';
-import 'package:heyo/app/modules/new_chat/data/models/user_model/user_model.dart';
 import 'package:heyo/app/modules/notifications/data/models/notifications_payload_model.dart';
 import 'package:heyo/app/modules/shared/data/models/messaging_participant_model.dart';
 import 'package:heyo/app/modules/shared/utils/constants/notifications_constant.dart';
-import 'package:heyo/app/modules/shared/utils/extensions/core_id.extension.dart';
-import 'package:heyo/app/modules/shared/utils/screen-utils/mocks/random_avatar_icon.dart';
 import 'package:heyo/modules/features/chats/presentation/models/chat_model/chat_history_model.dart';
-import 'package:heyo/modules/features/contact/domain/contact_repo.dart';
 import 'package:heyo/modules/features/contact/usecase/get_contact_by_id_use_case.dart';
 import 'package:tuple/tuple.dart';
 
 import '../../../../modules/features/chats/domain/chat_history_repo.dart';
 import '../../shared/data/repository/account/account_repository.dart';
 import '../data/models/messages/confirm_message_model.dart';
-import '../data/models/messages/delete_message_model.dart';
 import '../data/models/messages/message_model.dart';
-import '../data/models/messages/update_message_model.dart';
-import '../data/models/reaction_model.dart';
 import '../data/repo/messages_repo.dart';
 import '../utils/message_from_json.dart';
 import '../../notifications/controllers/notifications_controller.dart';
@@ -35,6 +29,7 @@ class DataHandler {
   final NotificationsController notificationsController;
   final GetContactByIdUseCase getContactByIdUseCase;
   final AccountRepository accountInfoRepo;
+  final AppDatabaseProvider appDatabaseProvider;
 
   DataHandler({
     required this.messagesRepo,
@@ -42,7 +37,30 @@ class DataHandler {
     required this.notificationsController,
     required this.getContactByIdUseCase,
     required this.accountInfoRepo,
+    required this.appDatabaseProvider,
   });
+
+  Future<core.IncomingMessageHandler> _incomingHandler() async {
+    final db = await appDatabaseProvider.database;
+    final selfId = await accountInfoRepo.getUserAddress() ?? '';
+    return core.IncomingMessageHandler(
+      messages: core.MessageStore(db),
+      chats: AppChatDirectory(chatHistoryRepo),
+      selfCoreId: selfId,
+      clock: const core.SystemClock(),
+    );
+  }
+
+  Future<bool> peerMayAct({
+    required String remoteCoreId,
+    required Map<String, dynamic> receivedJson,
+  }) async {
+    final handler = await _incomingHandler();
+    return handler.peerMayAct(
+      remoteCoreId: remoteCoreId,
+      receivedJson: receivedJson,
+    );
+  }
 
   createUserChatModel({required String sessioncid}) async {
     final contact = await getContactByIdUseCase.execute(sessioncid);
@@ -87,6 +105,7 @@ class DataHandler {
 
     final selfCoreId = await accountInfoRepo.getUserAddress();
 
+    remoteCoreIds = List<String>.from(remoteCoreIds);
     if (remoteCoreIds.contains(selfCoreId)) {
       remoteCoreIds.remove(selfCoreId);
     }
@@ -145,31 +164,33 @@ class DataHandler {
     required List<String> remoteCoreIds,
   }) async {
     MessageModel receivedMessage = messageFromJson(receivedMessageJson);
-    MessageModel? _currentMsg = await messagesRepo.getMessageById(
+    MessageModel? currentMsg = await messagesRepo.getMessageById(
         messageId: receivedMessage.messageId, chatId: chatId);
 
-    bool isNewMessage = (_currentMsg == null);
+    bool isNewMessage = (currentMsg == null);
     final contact = await getContactByIdUseCase.execute(coreId);
+    final handler = await _incomingHandler();
 
-    if (isNewMessage) {
-      await messagesRepo.createMessage(
-        message: receivedMessage.copyWith(
-          isFromMe: false,
-          status: receivedMessage.status.deliveredStatus(),
-          senderAvatar: coreId,
-          senderName: contact?.name,
-        ),
+    await handler.saveReceivedMessage(
+      receivedMessageJson: receivedMessageJson,
+      chatId: chatId,
+      coreId: coreId,
+      isGroupChat: isGroupChat,
+      remoteCoreIds: List<String>.from(remoteCoreIds),
+      chatName: chatName,
+    );
+
+    if (isNewMessage && contact?.name != null) {
+      final stored = await messagesRepo.getMessageById(
+        messageId: receivedMessage.messageId,
         chatId: chatId,
       );
-    } else {
-      print('Message already exists');
-      await messagesRepo.updateMessage(
-        message: receivedMessage.copyWith(
-          isFromMe: false,
-          status: receivedMessage.status.deliveredStatus(),
-        ),
-        chatId: chatId,
-      );
+      if (stored != null) {
+        await messagesRepo.updateMessage(
+          message: stored.copyWith(senderName: contact!.name),
+          chatId: chatId,
+        );
+      }
     }
 
     await updateChatRepoAndNotify(
@@ -177,7 +198,7 @@ class DataHandler {
       chatId: chatId,
       notify: isNewMessage,
       chatName: chatName,
-      remoteCoreIds: remoteCoreIds,
+      remoteCoreIds: List<String>.from(remoteCoreIds),
     );
 
     return Tuple3(
@@ -190,99 +211,40 @@ class DataHandler {
   Future<void> deleteReceivedMessage({
     required Map<String, dynamic> receivedDeleteJson,
     required String chatId,
+    required String remoteCoreId,
   }) async {
-    DeleteMessageModel deleteMessage =
-        DeleteMessageModel.fromJson(receivedDeleteJson);
-
-    await messagesRepo.deleteMessages(
-        messageIds: deleteMessage.messageIds, chatId: chatId);
+    final handler = await _incomingHandler();
+    await handler.deleteReceivedMessage(
+      receivedDeleteJson: receivedDeleteJson,
+      chatId: chatId,
+      remoteCoreId: remoteCoreId,
+    );
   }
 
   Future<void> updateReceivedMessage({
     required Map<String, dynamic> receivedUpdateJson,
     required String chatId,
+    required String remoteCoreId,
   }) async {
-    final updateMessage = UpdateMessageModel.fromJson(receivedUpdateJson);
-    final localCoreID = await accountInfoRepo.getUserAddress() ?? "";
-
-    final MessageModel? currentMessage = await messagesRepo.getMessageById(
-      messageId: updateMessage.message.messageId,
+    final handler = await _incomingHandler();
+    await handler.updateReceivedMessage(
+      receivedUpdateJson: receivedUpdateJson,
       chatId: chatId,
+      remoteCoreId: remoteCoreId,
     );
-
-    if (currentMessage != null) {
-      final receivedReactions =
-          updateMessage.message.reactions.map((key, value) {
-        ReactionModel? existingReaction =
-            currentMessage.reactions[key] as ReactionModel?;
-        bool isReactedByMe = value.users.contains(localCoreID);
-
-        if (existingReaction is ReactionModel) {
-          final newValue = value.copyWith(
-            isReactedByMe: isReactedByMe,
-          );
-          return MapEntry(key, newValue);
-        }
-        return MapEntry(
-          key,
-          value.copyWith(isReactedByMe: isReactedByMe),
-        ); // handle case where the reaction doesn't exist in currentMessage
-      });
-
-      await messagesRepo.updateMessage(
-        message: currentMessage.copyWith(
-          reactions: receivedReactions,
-        ),
-        chatId: chatId,
-      );
-    }
   }
 
   Future<void> confirmReceivedMessage({
     required Map<String, dynamic> receivedconfirmJson,
     required String chatId,
+    required String remoteCoreId,
   }) async {
-    ConfirmMessageModel confirmMessage =
-        ConfirmMessageModel.fromJson(receivedconfirmJson);
-
-    final String messageId = confirmMessage.messageId;
-    if (confirmMessage.status == ConfirmMessageStatus.delivered) {
-      MessageModel? currentMessage = await messagesRepo.getMessageById(
-          messageId: messageId, chatId: chatId);
-
-      // check if message is found and update the Message status
-      if (currentMessage != null) {
-        if (currentMessage.status != MessageStatus.read) {
-          await messagesRepo.updateMessage(
-            message: currentMessage.copyWith(status: MessageStatus.delivered),
-            chatId: chatId,
-          );
-        }
-      }
-    } else {
-      final List<MessageModel> messages =
-          await messagesRepo.getMessages(chatId);
-      final index =
-          messages.lastIndexWhere((element) => element.messageId == messageId);
-
-      if (index != -1) {
-        final messagesToUpdate = messages
-            .sublist(0, index + 1)
-            .where(
-              (element) =>
-                  element.isFromMe == true &&
-                  (element.status == MessageStatus.delivered),
-            )
-            .toList();
-        // update the status of the messages that need to be update to read
-        for (var item in messagesToUpdate) {
-          await messagesRepo.updateMessage(
-            message: item.copyWith(status: MessageStatus.read),
-            chatId: chatId,
-          );
-        }
-      }
-    }
+    final handler = await _incomingHandler();
+    await handler.confirmReceivedMessage(
+      receivedconfirmJson: receivedconfirmJson,
+      chatId: chatId,
+      remoteCoreId: remoteCoreId,
+    );
   }
 
   Future<void> notifyReceivedMessage({

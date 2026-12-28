@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'package:heyo/app/modules/shared/utils/encrypt_codec.dart';
+import 'package:messaging_core/messaging_core.dart';
 import 'package:path/path.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:path_provider_android/path_provider_android.dart';
@@ -48,6 +49,8 @@ class AppDatabaseProvider {
       dbPath,
       version: 1,
     );
+    // Keep message JSON as-is. New receipt and outbox stores use storageVersion 3.
+    await migrateMessagingCoreStorage(database);
     /* final database = await databaseFactoryIo.openDatabase(
       dbPath,
       codec: getEncryptSembastCodec(password: password),

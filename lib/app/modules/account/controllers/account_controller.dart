@@ -3,7 +3,6 @@ import 'dart:io';
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:get/get.dart';
 import 'package:heyo/app/modules/shared/data/repository/account/account_repository.dart';
-import 'package:heyo/app/modules/shared/utils/extensions/stream.extension.dart';
 import 'package:heyo/app/routes/app_pages.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
@@ -23,10 +22,9 @@ class AccountController extends GetxController {
 
   void logout() {
     _accountInfoRepo.logout().then((value) async {
-      final loggedOut = await _accountInfoRepo
-          .onAccountStateChanged()
-          .waitForResult(condition: (bool value) => value == true);
-      if (loggedOut) {
+      // Logout emits false. Waiting for true never completes.
+      final stillHasAccount = await _accountInfoRepo.hasAccount();
+      if (!stillHasAccount) {
         await Get.offAllNamed(Routes.INTRO);
       }
     });

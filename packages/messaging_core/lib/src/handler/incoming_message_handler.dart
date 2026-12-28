@@ -9,6 +9,7 @@ import '../models/message.dart';
 import '../models/reaction.dart';
 import '../models/update_message.dart';
 import '../models/wrapped_message.dart';
+import '../ports/data_sender.dart';
 import '../store/chat_directory.dart';
 import '../store/message_store.dart';
 import '../store/outbox_store.dart';
@@ -35,6 +36,7 @@ class IncomingMessageHandler {
     required this.selfCoreId,
     required this.clock,
     Map<String, FakeDataChannel>? channels,
+    this.sender,
     ReceiptStore? receipts,
     OutboxStore? outbox,
   })  : channels = channels ?? {},
@@ -46,6 +48,7 @@ class IncomingMessageHandler {
   final String selfCoreId;
   final Clock clock;
   final Map<String, FakeDataChannel> channels;
+  final DataSender? sender;
   final ReceiptStore receipts;
   final OutboxStore outbox;
 
@@ -219,6 +222,18 @@ class IncomingMessageHandler {
       messageId: receivedMessage.messageId,
       status: ConfirmMessageStatus.delivered,
     );
+  }
+
+  Future<bool> peerMayAct({
+    required String remoteCoreId,
+    required Map<String, dynamic> receivedJson,
+  }) async {
+    try {
+      final wrapped = WrappedMessageModel.fromJson(receivedJson);
+      return _peerMayAct(remoteCoreId, wrapped);
+    } catch (_) {
+      return false;
+    }
   }
 
   Future<bool> _peerMayAct(
@@ -431,6 +446,11 @@ class IncomingMessageHandler {
   }
 
   void _send(String remoteCoreId, String encoded) {
+    final appSender = sender;
+    if (appSender != null) {
+      appSender.send(remoteCoreId: remoteCoreId, payload: encoded);
+      return;
+    }
     final channel = channels[remoteCoreId];
     if (channel == null) {
       return;

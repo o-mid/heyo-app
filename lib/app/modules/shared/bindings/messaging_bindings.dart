@@ -40,6 +40,7 @@ class MessagingBindings with NormalPriorityBindings, HighPriorityBindings {
             contactRepository: Get.find(),
           ),
           accountInfoRepo: Get.find(),
+          appDatabaseProvider: Get.find<AppDatabaseProvider>(),
         ),
         permanent: true,
       )
@@ -100,6 +101,7 @@ class MessagingBindings with NormalPriorityBindings, HighPriorityBindings {
               ),
               connectionRepository: Get.find<RTCMessagingConnectionRepository>(),
               processor: MessageProcessor(),
+              appDatabaseProvider: Get.find<AppDatabaseProvider>(),
             ),
           ),
         ),

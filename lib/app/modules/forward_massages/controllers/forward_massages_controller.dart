@@ -2,11 +2,15 @@ import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
 import 'package:heyo/app/modules/messages/data/models/messages/message_model.dart';
 import 'package:heyo/app/modules/new_chat/data/models/user_model/user_model.dart';
+import 'package:heyo/modules/features/contact/domain/contact_repo.dart';
+import 'package:heyo/modules/features/contact/domain/models/contact_model/contact_model.dart';
 
 import '../data/models/forward_massages_view_arguments_model.dart';
 
 class ForwardMassagesController extends GetxController {
-  //TODO: Implement ForwardMassagesController
+  ForwardMassagesController({required this.contactRepo});
+
+  final ContactRepo contactRepo;
   late ForwardMassagesArgumentsModel args;
   late TextEditingController inputController;
   RxBool isTextInputFocused = false.obs;
@@ -23,14 +27,15 @@ class ForwardMassagesController extends GetxController {
     inputController.addListener(() {
       searchUsers(inputController.text);
     });
-    users.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
-    searchUsers("");
+    _loadContacts();
     super.onInit();
   }
 
-  @override
-  void onReady() {
-    super.onReady();
+  Future<void> _loadContacts() async {
+    final contacts = await contactRepo.getContacts();
+    users.value = contacts.map((contact) => contact.toUserModel()).toList();
+    users.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    searchUsers("");
   }
 
   @override
@@ -39,27 +44,7 @@ class ForwardMassagesController extends GetxController {
     super.onClose();
   }
 
-  final users = <UserModel>[
-    UserModel(
-      name: "Crapps Wallbanger",
-      walletAddress: 'CB92...969A',
-      nickname: "Nickname",
-      coreId: 'CB92...969A',
-    ),
-    UserModel(
-      name: "Fancy Potato",
-      walletAddress: 'CB21...C325',
-      coreId: 'CB21...C325',
-      isOnline: true,
-      isVerified: true,
-    ),
-    UserModel(
-      name: "manly Cupholder",
-      walletAddress: 'CB42...324E',
-      coreId: 'CB42...324E',
-      isOnline: true,
-    ),
-  ].obs;
+  final users = <UserModel>[].obs;
   RxList<UserModel> searchSuggestions = <UserModel>[].obs;
   void searchUsers(String query) {
     searchSuggestions.value = users.where((user) {

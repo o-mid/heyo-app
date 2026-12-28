@@ -7,9 +7,10 @@ import 'package:heyo/app/modules/messages/data/models/reaction_model.dart';
 import 'package:heyo/app/modules/messages/data/models/reply_to_model.dart';
 import 'package:heyo/app/modules/messages/connection/connection_repo.dart';
 import 'package:heyo/app/modules/messages/connection/models/data_channel_message_model.dart';
+import 'package:heyo/app/modules/shared/data/providers/database/app_database.dart';
+import 'package:messaging_core/messaging_core.dart' as core;
 import 'package:tuple/tuple.dart';
 
-import '../../connection/models/models.dart';
 import '../../utils/message_from_type.dart';
 import '../message_processor.dart';
 import '../models/messages/message_model.dart';
@@ -22,11 +23,13 @@ class SendMessageUseCase {
     required this.messagesRepo,
     required this.connectionRepository,
     required this.processor,
+    required this.appDatabaseProvider,
   });
 
   final MessagesAbstractRepo messagesRepo;
   final MessageProcessor processor;
   final ConnectionRepository connectionRepository;
+  final AppDatabaseProvider appDatabaseProvider;
 
   execute(
       {required MessageConnectionType messageConnectionType,
@@ -65,6 +68,23 @@ class SendMessageUseCase {
         chatName: chatName,
       ),
     );
+    final db = await appDatabaseProvider.database;
+    final outbox = core.OutboxStore(db);
+    for (final remoteId in remoteCoreIds) {
+      if (remoteId.isEmpty) {
+        continue;
+      }
+      await outbox.put(
+        core.OutboxRow(
+          chatId: sendMessageType.chatId,
+          messageId: msg.messageId,
+          recipientId: remoteId,
+          kind: core.OutboxKind.message,
+          payload: Map<String, dynamic>.from(processedMessage.messageJson),
+        ),
+      );
+    }
+
     if (isDataBinary && messageLocalPath.isNotEmpty) {
       // Todo: implement sending binary data
 

@@ -19,6 +19,10 @@ class RequestTracker {
     _pending.putIfAbsent(id, Completer<bool>.new);
   }
 
+  void onResponseId(String id, {required bool succeeded}) {
+    onResponse(FakeP2pResponse(id: id, error: succeeded ? null : 'error'));
+  }
+
   void onResponse(FakeP2pResponse event) {
     final succeeded = event.error == null;
     final pending = _pending[event.id];

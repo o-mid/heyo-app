@@ -256,13 +256,15 @@ public class SwiftFlutterIosCallKitPlugin: NSObject, FlutterPlugin, CXProviderDe
 
         initCallkitProvider(data)
 
-        let uuid = UUID(uuidString: data.uuid)
+        guard let uuid = UUID(uuidString: data.uuid) else {
+            return
+        }
 
         configurAudioSession()
-        self.sharedProvider?.reportNewIncomingCall(with: uuid!, update: callUpdate) { error in
+        self.sharedProvider?.reportNewIncomingCall(with: uuid, update: callUpdate) { error in
             if(error == nil) {
                 self.configurAudioSession()
-                let call = Call(uuid: uuid!, data: data)
+                let call = Call(uuid: uuid, data: data)
                 call.handle = data.handle
                 self.callManager.addCall(call)
                 self.sendEvent(SwiftFlutterIosCallKitPlugin.ACTION_CALL_INCOMING, data.toJSON())
@@ -305,26 +307,28 @@ public class SwiftFlutterIosCallKitPlugin: NSObject, FlutterPlugin, CXProviderDe
     }
 
     @objc public func endCall(_ data: Data) {
-        var call: Call? = nil
+        let uuidString = self.isFromPushKit ? (self.data?.uuid ?? data.uuid) : data.uuid
+        guard let uuid = UUID(uuidString: uuidString) else {
+            return
+        }
+        let call = Call(uuid: uuid, data: data)
         if(self.isFromPushKit){
-            call = Call(uuid: UUID(uuidString: self.data!.uuid)!, data: data)
             self.isFromPushKit = false
             self.sendEvent(SwiftFlutterIosCallKitPlugin.ACTION_CALL_ENDED, data.toJSON())
-        }else {
-            call = Call(uuid: UUID(uuidString: data.uuid)!, data: data)
         }
-        self.callManager.endCall(call: call!)
+        self.callManager.endCall(call: call)
     }
 
     @objc public func connectedCall(_ data: Data) {
-        var call: Call? = nil
-        if(self.isFromPushKit){
-            call = Call(uuid: UUID(uuidString: self.data!.uuid)!, data: data)
-            self.isFromPushKit = false
-        }else {
-            call = Call(uuid: UUID(uuidString: data.uuid)!, data: data)
+        let uuidString = self.isFromPushKit ? (self.data?.uuid ?? data.uuid) : data.uuid
+        guard let uuid = UUID(uuidString: uuidString) else {
+            return
         }
-        self.callManager.connectedCall(call: call!)
+        let call = Call(uuid: uuid, data: data)
+        if(self.isFromPushKit){
+            self.isFromPushKit = false
+        }
+        self.callManager.connectedCall(call: call)
     }
 
     @objc public func activeCalls() -> [[String: Any]] {
@@ -337,21 +341,24 @@ public class SwiftFlutterIosCallKitPlugin: NSObject, FlutterPlugin, CXProviderDe
     }
 
     public func saveEndCall(_ uuid: String, _ reason: Int) {
+        guard let callUUID = UUID(uuidString: uuid) else {
+            return
+        }
         switch reason {
         case 1:
-            self.sharedProvider?.reportCall(with: UUID(uuidString: uuid)!, endedAt: Date(), reason: CXCallEndedReason.failed)
+            self.sharedProvider?.reportCall(with: callUUID, endedAt: Date(), reason: CXCallEndedReason.failed)
             break
         case 2, 6:
-            self.sharedProvider?.reportCall(with: UUID(uuidString: uuid)!, endedAt: Date(), reason: CXCallEndedReason.remoteEnded)
+            self.sharedProvider?.reportCall(with: callUUID, endedAt: Date(), reason: CXCallEndedReason.remoteEnded)
             break
         case 3:
-            self.sharedProvider?.reportCall(with: UUID(uuidString: uuid)!, endedAt: Date(), reason: CXCallEndedReason.unanswered)
+            self.sharedProvider?.reportCall(with: callUUID, endedAt: Date(), reason: CXCallEndedReason.unanswered)
             break
         case 4:
-            self.sharedProvider?.reportCall(with: UUID(uuidString: uuid)!, endedAt: Date(), reason: CXCallEndedReason.answeredElsewhere)
+            self.sharedProvider?.reportCall(with: callUUID, endedAt: Date(), reason: CXCallEndedReason.answeredElsewhere)
             break
         case 5:
-            self.sharedProvider?.reportCall(with: UUID(uuidString: uuid)!, endedAt: Date(), reason: CXCallEndedReason.declinedElsewhere)
+            self.sharedProvider?.reportCall(with: callUUID, endedAt: Date(), reason: CXCallEndedReason.declinedElsewhere)
             break
         default:
             break
@@ -361,7 +368,10 @@ public class SwiftFlutterIosCallKitPlugin: NSObject, FlutterPlugin, CXProviderDe
 
     func endCallNotExist(_ data: Data) {
         DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(data.duration)) {
-            let call = self.callManager.callWithUUID(uuid: UUID(uuidString: data.uuid)!)
+            guard let uuid = UUID(uuidString: data.uuid) else {
+                return
+            }
+            let call = self.callManager.callWithUUID(uuid: uuid)
             if (call != nil && self.answerCall == nil && self.outgoingCall == nil) {
                 self.callEndTimeout(data)
             }
@@ -372,7 +382,8 @@ public class SwiftFlutterIosCallKitPlugin: NSObject, FlutterPlugin, CXProviderDe
 
     func callEndTimeout(_ data: Data) {
         self.saveEndCall(data.uuid, 3)
-        guard let call = self.callManager.callWithUUID(uuid: UUID(uuidString: data.uuid)!) else {
+        guard let uuid = UUID(uuidString: data.uuid),
+              let call = self.callManager.callWithUUID(uuid: uuid) else {
             return
         }
         sendEvent(SwiftFlutterIosCallKitPlugin.ACTION_CALL_TIMEOUT, data.toJSON())

@@ -88,7 +88,7 @@ class P2PNode {
       peerSeed: peerSeed!,
       enableProd: false,
       networkId: networkId.toString(),
-      printLogs: true,
+      printLogs: false,
     );
 
     p2pState.advertise.value = true;

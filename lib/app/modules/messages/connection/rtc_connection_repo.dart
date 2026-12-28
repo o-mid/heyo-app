@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:heyo/app/modules/messages/connection/connection_data_handler.dart';
+import 'package:messaging_core/messaging_core.dart' as core;
 import 'package:heyo/app/modules/messages/connection/connection_repo.dart';
 import 'package:heyo/app/modules/messages/connection/data/data_channel_messaging_connection.dart';
 import 'package:heyo/app/modules/messages/connection/domain/messaging_connections_models.dart';
@@ -27,17 +28,13 @@ class RTCMessagingConnectionRepository extends ConnectionRepository {
     required MessageConnectionType messageConnectionType,
   }) async {
     final selfCoreId = await dataHandler.getSelfCoreId();
-    if (!remoteCoreIds.contains(selfCoreId)) {
-      remoteCoreIds.add(selfCoreId);
-    }
+    final recipients = core.recipientsForSend(remoteCoreIds, selfCoreId);
 
-    for (final remoteId in remoteCoreIds) {
-      if (remoteId != selfCoreId) {
-        await _sendTextMessage(
-          text,
-          remoteId,
-        );
-      }
+    for (final remoteId in recipients) {
+      await _sendTextMessage(
+        text,
+        remoteId,
+      );
     }
   }
 
@@ -113,18 +110,18 @@ class RTCMessagingConnectionRepository extends ConnectionRepository {
   ) async {
     final isGroupChat = remoteCoreIds.length > 1;
     final selfCoreId = await dataHandler.getSelfCoreId();
-    if (!remoteCoreIds.contains(selfCoreId)) {
-      remoteCoreIds.add(selfCoreId);
+    final targets = List<String>.from(remoteCoreIds);
+    if (!targets.contains(selfCoreId)) {
+      targets.add(selfCoreId);
     }
 
-    for (final remoteId in remoteCoreIds) {
+    for (final remoteId in targets) {
       if (remoteId != selfCoreId) {
         await _initMessagingConnection(
           remoteId,
         );
       }
     }
-    ;
   }
 
   Future<void> _initMessagingConnection(

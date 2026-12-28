@@ -92,8 +92,7 @@ class WiFiDirectConnectionRepoImpl extends ConnectionRepository {
 
   @override
   Future<void> sendTextMessage({required String text, required String remoteCoreId}) async {
-// TODO remove debug output
-    print('WifiDirectConnectionController(remoteId $remoteCoreId): sendTextMessage($text)');
+    print('WifiDirectConnectionController(remoteId $remoteCoreId): sendTextMessage');
 
     // TODO needs to be optimized to remove the redundant null check _heyoWifiDirect
     _initWiFiDirect();
@@ -209,33 +208,47 @@ class WiFiDirectConnectionRepoImpl extends ConnectionRepository {
     required String remoteCoreId,
   }) async {
     WrappedMessageModel channelMessage = WrappedMessageModel.fromJson(receivedJson);
+    final allowed = await dataHandler.peerMayAct(
+      remoteCoreId: remoteCoreId,
+      receivedJson: receivedJson,
+    );
+    if (!allowed) {
+      return;
+    }
     switch (channelMessage.dataChannelMessagetype) {
       case MessageType.message:
         var confirmationValues = await dataHandler.saveReceivedMessage(
           receivedMessageJson: channelMessage.message,
-          chatId: remoteCoreId,
+          chatId: channelMessage.chatId,
+          coreId: remoteCoreId,
+          isGroupChat: channelMessage.remoteCoreIds.length > 2,
+          chatName: channelMessage.chatName,
+          remoteCoreIds: List<String>.from(channelMessage.remoteCoreIds),
         );
         await confirmMessageById(
           messageId: confirmationValues.item1,
           status: confirmationValues.item2,
-          remoteCoreId: confirmationValues.item3,
+          remoteCoreId: remoteCoreId,
         );
       case MessageType.delete:
         await dataHandler.deleteReceivedMessage(
           receivedDeleteJson: channelMessage.message,
-          chatId: remoteCoreId,
+          chatId: channelMessage.chatId,
+          remoteCoreId: remoteCoreId,
         );
 
       case MessageType.update:
         await dataHandler.updateReceivedMessage(
           receivedUpdateJson: channelMessage.message,
-          chatId: remoteCoreId,
+          chatId: channelMessage.chatId,
+          remoteCoreId: remoteCoreId,
         );
 
       case MessageType.confirm:
         await dataHandler.confirmReceivedMessage(
           receivedconfirmJson: channelMessage.message,
-          chatId: remoteCoreId,
+          chatId: channelMessage.chatId,
+          remoteCoreId: remoteCoreId,
         );
     }
   }

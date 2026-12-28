@@ -69,6 +69,7 @@ class MessagesBinding extends Bindings {
           messagesRepo: Get.find(),
           connectionRepository: connectionRepository,
           processor: MessageProcessor(),
+          appDatabaseProvider: Get.find<AppDatabaseProvider>(),
         ),
         updateMessageUseCase: UpdateMessageUseCase(
           accountInfo: Get.find<AccountRepository>(),
@@ -79,6 +80,7 @@ class MessagesBinding extends Bindings {
           ),
           connectionRepository: connectionRepository,
           processor: MessageProcessor(),
+          appDatabaseProvider: Get.find<AppDatabaseProvider>(),
         ),
         deleteMessageUseCase: DeleteMessageUseCase(
           messagesRepo: MessagesRepo(
@@ -87,6 +89,7 @@ class MessagesBinding extends Bindings {
           ),
           connectionRepository: connectionRepository,
           processor: MessageProcessor(),
+          appDatabaseProvider: Get.find<AppDatabaseProvider>(),
         ),
       ),
     );

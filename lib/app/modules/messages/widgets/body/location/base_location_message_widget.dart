@@ -16,6 +16,7 @@ class BaseLocationMessageWidget extends StatefulWidget {
   final bool includeLeading;
   final Widget? actionButton;
   final VoidCallback? onMapIsReady;
+  final bool trackReader;
 
   const BaseLocationMessageWidget({
     Key? key,
@@ -27,6 +28,7 @@ class BaseLocationMessageWidget extends StatefulWidget {
     this.includeLeading = false,
     this.actionButton,
     this.onMapIsReady,
+    this.trackReader = false,
   }) : super(key: key);
 
   @override
@@ -48,7 +50,7 @@ class _BaseLocationMessageWidgetState extends State<BaseLocationMessageWidget> {
     final geoPoint =
         GeoPoint(latitude: widget.latitude, longitude: widget.longitude);
     controller = MapController(
-      initMapWithUserPosition: UserTrackingOption(enableTracking: true),
+      initMapWithUserPosition: UserTrackingOption(enableTracking: widget.trackReader),
       initPosition: geoPoint,
     );
   }

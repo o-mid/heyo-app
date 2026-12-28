@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_p2p_communicator/flutter_p2p_communicator.dart';
 import 'package:flutter_p2p_communicator/model/delegate_auth_model.dart';
 import 'package:flutter_p2p_communicator/model/req_res_model.dart';
@@ -17,7 +18,7 @@ class P2PCommunicator {
 
   Future<bool> _sendingData(P2PReqResNodeModel model) async {
     final id = await FlutterP2pCommunicator.sendRequest(info: model);
-    print('P2PCommunicator: sending data start $id');
+    debugPrint('P2PCommunicator: sending data start $id');
     return p2pState.trackRequest(id);
     // print("P2PCommunicator: sending data finish $id");
   }
@@ -38,6 +39,7 @@ class P2PCommunicator {
       body: SignalingModel(
         info: P2PTransferModel(
           localCoreID: localCoreId,
+          remotePeerID: remotePeerId,
           delegateRemote: DelegateRemoteModel(
             remoteDelegatedCoreID: remoteCoreId,
             remoteDelegateName: DelegateName.heyo,

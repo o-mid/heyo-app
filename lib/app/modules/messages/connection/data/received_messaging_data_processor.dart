@@ -36,6 +36,14 @@ class ReceivedMessageDataProcessor {
         WrappedMessageModel.fromJson(messagingConnectionReceivedData.receivedJson);
     print("DEBUG REVCEIVE: onDataReceived ");
 
+    final allowed = await dataHandler.peerMayAct(
+      remoteCoreId: messagingConnectionReceivedData.remoteCoreId,
+      receivedJson: messagingConnectionReceivedData.receivedJson,
+    );
+    if (!allowed) {
+      return;
+    }
+
     await dataHandler.createChatModel(
         chatId: wrappedMessageModel.chatId,
         chatName: wrappedMessageModel.chatName,
@@ -90,18 +98,21 @@ class ReceivedMessageDataProcessor {
         await dataHandler.deleteReceivedMessage(
           receivedDeleteJson: wrappedMessageModel.message,
           chatId: wrappedMessageModel.chatId,
+          remoteCoreId: remoteCoreId,
         );
 
       case MessageType.update:
         await dataHandler.updateReceivedMessage(
           receivedUpdateJson: wrappedMessageModel.message,
           chatId: wrappedMessageModel.chatId,
+          remoteCoreId: remoteCoreId,
         );
 
       case MessageType.confirm:
         await dataHandler.confirmReceivedMessage(
           receivedconfirmJson: wrappedMessageModel.message,
           chatId: wrappedMessageModel.chatId,
+          remoteCoreId: remoteCoreId,
         );
     }
   }
@@ -124,7 +135,6 @@ class ReceivedMessageDataProcessor {
       chatName: await dataHandler.getChatName(chatId: chatId),
       remoteCoreIds: remoteCoreIds,
     );
-    final chatName = await dataHandler.getChatName(chatId: chatId);
     if (messageConnectionType == MessageConnectionType.RTC_DATA_CHANNEL) {
       await dataChannelMessagingConnection.sendMessage(
         DataChannelConnectionSendData(

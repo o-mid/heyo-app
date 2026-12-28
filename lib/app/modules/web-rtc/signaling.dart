@@ -384,7 +384,6 @@ class Signaling {
     if (media != 'data') {
       _localStream = await createStream(media, screenSharing);
     }
-    print(_iceServers);
     var pc = await createPeerConnection(
       {
         ..._iceServers,
