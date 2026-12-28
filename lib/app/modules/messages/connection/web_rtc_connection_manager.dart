@@ -1,34 +1,12 @@
 
 import 'package:flutter_webrtc/flutter_webrtc.dart';
+import 'package:heyo/app/modules/shared/utils/ice_servers.dart';
+import 'package:heyo/app/modules/shared/utils/app_log.dart';
 
 class WebRTCConnectionManager{
   String sdpSemantics = 'unified-plan';
 
-  static const Map<String, dynamic> iceServers = {
-    'iceServers': [
-      {'url': 'stun:stun.l.google.com:19302'},
-      {
-        "url": 'turn:turn-fi.ting.tube:3478',
-        "username": 'turn-server-fi',
-        "credential": 'KIUSBYCausbycuia897',
-      },
-      {
-        "url": 'turn:turn-ru.ting.tube:3478',
-        "username": 'turn-server-ru',
-        "credential": 'coiansliocuna89s7ca',
-      },
-      {
-        "url": 'turn:turn-ca.ting.tube:3478',
-        "username": 'turn-server-ca',
-        "credential": 'OIUACOasiCBSucoiasu878',
-      },
-      {
-        "url": 'turn:turn-sg.ting.tube',
-        "username": 'turn-server-sg',
-        "credential": 'KIuybckIUASvycv78aSC',
-      }
-    ]
-  };
+  static Map<String, dynamic> get iceServers => IceServers.config();
 
   static const Map<String, dynamic> config = {
     'mandatory': {},
@@ -60,7 +38,7 @@ class WebRTCConnectionManager{
       }) {
 
     pc.onRenegotiationNeeded=(){
-      print("renogottionnnn neeeded");
+      AppLog.write('rtc-renegotiation');
     };
     pc.onIceCandidate = (candidate) {
       if(candidate==null){
@@ -69,7 +47,7 @@ class WebRTCConnectionManager{
       onIceCandidate?.call(candidate);
     };
      pc.onIceGatheringState = (RTCIceGatheringState state) {
-      print("On ICE gathering state changed => ${state}");
+      AppLog.write('ice-gathering-state', {'state': state.name});
     };
 
   }
