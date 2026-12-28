@@ -16,7 +16,6 @@ class AccountHeaderWidget extends GetView<AccountController> {
 
   @override
   Widget build(BuildContext context) {
-    controller.getVersion();
     return Column(
       children: [
         SizedBox(height: 23.h),
@@ -33,20 +32,18 @@ class AccountHeaderWidget extends GetView<AccountController> {
             SizedBox(width: 23.w),
           ],
         ),
-        CustomCircleAvatar(
-          coreId: controller.coreId.value,
-          size: 64,
+        Obx(
+          () => CustomCircleAvatar(
+            coreId: controller.coreId.value,
+            size: 64,
+          ),
         ),
         CustomSizes.mediumSizedBoxHeight,
-        Text(
-          "Scrambled Gurgle",
-          style: TEXTSTYLES.kHeaderLarge.copyWith(color: COLORS.kDarkBlueColor),
-        ),
-        SizedBox(height: 4.h),
-        Text(
-          controller.coreId.value.shortenCoreId,
-          style:
-              TEXTSTYLES.kBodySmall.copyWith(color: COLORS.kTextSoftBlueColor),
+        Obx(
+          () => Text(
+            controller.coreId.value.shortenCoreId,
+            style: TEXTSTYLES.kHeaderLarge.copyWith(color: COLORS.kDarkBlueColor),
+          ),
         ),
         SizedBox(height: 30.h),
         ObxValue((version) => Text(version.value), controller.appVersion),

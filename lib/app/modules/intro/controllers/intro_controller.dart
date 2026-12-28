@@ -12,6 +12,7 @@ import 'package:heyo/app/modules/shared/data/repository/account/app_account_repo
 import 'package:heyo/app/modules/shared/utils/constants/colors.dart';
 import 'package:heyo/app/modules/shared/widgets/snackbar_widget.dart';
 import 'package:heyo/app/routes/app_pages.dart';
+import 'package:heyo/app/modules/shared/utils/app_log.dart';
 import 'package:tuple/tuple.dart';
 
 class IntroController extends GetxController with WidgetsBindingObserver {
@@ -39,7 +40,7 @@ class IntroController extends GetxController with WidgetsBindingObserver {
   @override
   Future<void> didChangeAppLifecycleState(AppLifecycleState state) async {
     if (state == AppLifecycleState.resumed) {
-      debugPrint('app is resumed');
+      AppLog.write('app-resumed');
       // Add 2 seconds timer so if the user is in resume and
       // no incoming link arrived, we dispose the stream
     }

@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
 import 'package:heyo/app/modules/intro/data/provider/verification_corepass_abstract_provider.dart';
 import 'package:heyo/app/modules/p2p_node/p2p_node_manager.dart';
 import 'package:heyo/app/modules/shared/providers/crypto/storage/libp2p_storage_provider.dart';
@@ -39,10 +38,10 @@ class VerificationCorePassProvider
     AppLog.write('corepass-launch');
     try {
       await launchUrlString(uri);
-      debugPrint('The app is installed on the device.');
+      AppLog.write('corepass-app-installed');
       return true;
     } catch (e) {
-      debugPrint(e.toString());
+      AppLog.write('corepass-launch-error', {'errorType': e.runtimeType.toString()});
       return false;
     }
   }
@@ -92,7 +91,7 @@ class VerificationCorePassProvider
       await cryptoInfo.setCorePassCoreId(coreId);
       return true;
     } catch (e) {
-      debugPrint(e.toString());
+      AppLog.write('corepass-save-error', {'errorType': e.runtimeType.toString()});
       return false;
     }
   }

@@ -1,8 +1,8 @@
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:heyo/app/modules/calls/shared/data/models/call_history_model/call_history_model.dart';
 import 'package:heyo/app/modules/shared/widgets/snackbar_widget.dart';
+import 'package:heyo/app/modules/shared/utils/app_log.dart';
 import 'package:heyo/generated/locales.g.dart';
 
 class CallHistoryUtils {
@@ -44,7 +44,7 @@ class CallHistoryUtils {
   }
 
   static Future<void> saveCoreIdToClipboard(String remoteCoreId) async {
-    debugPrint('Core ID : $remoteCoreId');
+    AppLog.write('call-history-core-id', {'remoteCoreId': remoteCoreId});
     await Clipboard.setData(ClipboardData(text: remoteCoreId));
     SnackBarWidget.info(
       message: LocaleKeys.ShareableQrPage_copiedToClipboardText.tr,

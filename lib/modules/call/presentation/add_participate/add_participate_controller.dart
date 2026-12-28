@@ -71,7 +71,7 @@ class AddParticipateController extends GetxController {
         }
       });
     } catch (e) {
-      debugPrint(e.toString());
+      AppLog.write('call-streams-error', {'errorType': e.runtimeType.toString()});
       callStreams = [];
     }
 
@@ -163,7 +163,7 @@ class AddParticipateController extends GetxController {
       return;
     }
 
-    debugPrint('Add selected users to call');
+    AppLog.write('call-add-selected');
 
     //* Pop to call page
     Get.back();

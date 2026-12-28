@@ -54,13 +54,11 @@ import flutter_ios_call_kit
   }
 
   func pushRegistry(_ registry: PKPushRegistry, didInvalidatePushTokenFor type: PKPushType) {
-      print("didInvalidatePushTokenFor")
       SwiftFlutterIosCallKitPlugin.sharedInstance?.setDevicePushTokenVoIP("")
   }
 
   // Handle incoming pushes
   func pushRegistry(_ registry: PKPushRegistry, didReceiveIncomingPushWith payload: PKPushPayload, for type: PKPushType, completion: @escaping () -> Void) {
-      print("didReceiveIncomingPushWith")
       guard type == .voIP else {
           completion()
           return

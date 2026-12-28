@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'package:flutter/foundation.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter_p2p_communicator/flutter_p2p_communicator.dart';
 import 'package:flutter_p2p_communicator/model/req_res_model.dart';
@@ -8,6 +7,7 @@ import 'package:heyo/app/modules/shared/controllers/connection_controller.dart';
 import 'package:heyo/app/modules/shared/data/providers/events/send_event_provider.dart';
 import 'package:heyo/app/modules/shared/data/repository/account/account_repository.dart';
 import 'package:heyo/app/modules/p2p_node/p2p_state.dart';
+import 'package:heyo/app/modules/shared/utils/app_log.dart';
 import 'package:heyo/app/modules/shared/providers/crypto/storage/libp2p_storage_provider.dart';
 import 'package:heyo/app/routes/app_pages.dart';
 
@@ -65,9 +65,11 @@ class P2PNodeResponseStream {
       p2pState.onResponse(responseId, succeeded: event.error == null);
     }
 
-    debugPrint(
-      '_onNewResponseEvent ${event.name} : ${event.id}',
-    );
+    AppLog.write('p2p-response', {
+      'eventName': event.name.toString(),
+      'eventId': event.id,
+      'hasError': event.error != null,
+    });
 
     if (event.error != null) {
       unawaited(
@@ -85,9 +87,11 @@ class P2PNodeResponseStream {
     }
 
     p2pState.responses.add(event);
-    debugPrint('_onNewResponseEvent : eventId is: ${event.id.toString()}');
-    debugPrint('_onNewResponseEvent : eventName is: ${event.name.toString()}');
-    debugPrint('_onNewResponseEvent : error is: ${event.error.toString()}');
+    AppLog.write('p2p-response-done', {
+      'eventId': event.id,
+      'eventName': event.name.toString(),
+      'hasError': event.error != null,
+    });
 
   /*  if (event.name == P2PReqResNodeNames.connect && event.error == null) {
       final info = P2PReqResNodeModel(name: P2PReqResNodeNames.advertise);

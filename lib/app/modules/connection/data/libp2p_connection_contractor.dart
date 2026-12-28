@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/cupertino.dart';
 import 'package:flutter_p2p_communicator/flutter_p2p_communicator.dart';
 import 'package:flutter_p2p_communicator/model/req_res_model.dart';
 import 'package:heyo/app/modules/connection/domain/connection_contractor.dart';
@@ -53,10 +52,11 @@ class LibP2PConnectionContractor extends ConnectionContractor {
     // 2. check if the event is login and if so send a login response
     // 3. check if the event has session and if so convert the incoming request
 
-    debugPrint("_onNewRequestEvent: eventId is: ${event.id}");
-
-    debugPrint("_onNewRequestEvent: eventName is: ${event.name}");
-    debugPrint("_onNewRequestEvent: error is: ${event.error}");
+    AppLog.write('p2p-request-event', {
+      'eventId': event.id,
+      'eventName': event.name.toString(),
+      'hasError': event.error != null,
+    });
 
     if (event.name == P2PReqResNodeNames.signaling && event.error == null && event.body != null) {
       await FlutterP2pCommunicator.sendResponse(

@@ -18,6 +18,7 @@ class AccountController extends GetxController {
   void onInit() async {
     super.onInit();
     coreId.value = (await _accountInfoRepo.getUserAddress()) ?? "";
+    await getVersion();
   }
 
   void logout() {

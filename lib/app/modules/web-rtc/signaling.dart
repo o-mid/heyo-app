@@ -1,6 +1,5 @@
 import 'dart:convert';
 import 'dart:async';
-import 'package:flutter/cupertino.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:heyo/app/modules/connection/domain/connection_contractor.dart';
 import 'package:heyo/app/modules/connection/domain/connection_models.dart';
@@ -496,7 +495,7 @@ class Signaling {
     request["type"] = event;
     request["data"] = data;
     request["command"] = "call";
-    debugPrint("Sending Request : " + request.toString());
+    AppLog.write('call-signal-send', {'type': event, 'remoteCoreId': remoteCoreId});
     connectionContractor.sendMessage(_encoder.convert(request),
         RemotePeer(remoteCoreId: remoteCoreId, remotePeerId: remotePeerId));
   }

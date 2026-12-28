@@ -1,7 +1,7 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:heyo/app/modules/shared/data/providers/database/app_database.dart';
+import 'package:heyo/app/modules/shared/utils/app_log.dart';
 import 'package:heyo/modules/features/contact/data/models/contact_dto/contact_dto.dart';
 import 'package:heyo/modules/features/contact/domain/contact_repo.dart';
 import 'package:heyo/modules/features/contact/domain/models/contact_model/contact_model.dart';
@@ -98,7 +98,7 @@ class LocalContactRepo implements ContactRepo {
         finder: finder,
       );
     } catch (e) {
-      debugPrint(e.toString());
+      AppLog.write('contact-update-error', {'errorType': e.runtimeType.toString()});
     }
   }
 

@@ -1,6 +1,6 @@
 import 'dart:async';
-import 'package:flutter/foundation.dart';
 import 'package:heyo/app/modules/new_chat/data/models/user_model/user_model.dart';
+import 'package:heyo/app/modules/shared/utils/app_log.dart';
 import 'package:heyo/app/modules/shared/data/providers/database/app_database.dart';
 import 'package:sembast/sembast.dart';
 
@@ -39,7 +39,7 @@ class UserProvider {
         finder: finder,
       );
     } catch (e) {
-      debugPrint(e.toString());
+      AppLog.write('user-store-error', {'errorType': e.runtimeType.toString()});
     }
   }
 
@@ -59,7 +59,7 @@ class UserProvider {
         finder: finder,
       );
     } catch (e) {
-      debugPrint(e.toString());
+      AppLog.write('user-store-error', {'errorType': e.runtimeType.toString()});
     }
   }
 

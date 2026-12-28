@@ -152,7 +152,7 @@ class CallController extends GetxController with GetTickerProviderStateMixin {
 
     if (Platform.isIOS) {
       iOSCallKitProvider.onCallKitNewEvent = (event) {
-        debugPrint('➡️ CallController: onCallKitNewEvent');
+        AppLog.write('callkit-new-event');
         switch (event.event) {
           case Event.actionCallEnded:
             endCall();
@@ -310,7 +310,7 @@ class CallController extends GetxController with GetTickerProviderStateMixin {
 
     //* Observe the changes in onChangeParticipateStream
     callRepository.onChangeParticipateStream = (participant) async {
-      debugPrint('New participate added to call => $participants');
+      AppLog.write('call-participant-added', {'count': participants.length});
       await addOrUpdateAllParticipate(coreId: participant.coreId);
     };
   }
@@ -355,9 +355,7 @@ class CallController extends GetxController with GetTickerProviderStateMixin {
 
     callRepository
       ..onCallStreamReceived = (callStateView) {
-        debugPrint(
-          'bbbbbbbb onAddCallStream : $callStateView : ${callStateView.remoteStream} : ${callRepository.hashCode}',
-        );
+        AppLog.write('call-stream-added', {'hasRemoteStream': callStateView.remoteStream != null});
         //AppLog.write('call-stream-added');
         //TODO refactor this if related to the call state
         if (!isInCall.value) {
@@ -409,13 +407,13 @@ class CallController extends GetxController with GetTickerProviderStateMixin {
       await callRepository.endOrCancelCall(requestedCallId);
       if (Platform.isIOS) {
         await iOSCallKitProvider.endAllCalls(requestedCallId);
-        debugPrint('➡️ CallController: endCall');
+        AppLog.write('call-end');
       }
     } else {
       await callRepository.endOrCancelCall(args.callId!);
       if (Platform.isIOS) {
         await iOSCallKitProvider.endAllCalls(args.callId!);
-        debugPrint('➡️ CallController: endCall');
+        AppLog.write('call-end');
       }
     }
     _stopWatingBeep();
@@ -426,7 +424,7 @@ class CallController extends GetxController with GetTickerProviderStateMixin {
 
   Future<void> addParticipant(List<AllParticipantModel> selectedUsers) async {
     for (final element in selectedUsers) {
-      debugPrint(element.coreId);
+      AppLog.write('call-member', {'remoteCoreId': element.coreId});
 
       await callRepository.addMember(element.coreId);
     }

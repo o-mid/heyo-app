@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:get/get.dart';
 import 'package:heyo/app/modules/calls/shared/data/models/call_history_model/call_history_model.dart';
@@ -12,6 +11,7 @@ import 'package:heyo/modules/features/call_history/domain/call_history_repo.dart
 import 'package:heyo/modules/features/call_history/presentation/models/call_history_participant_view_model/call_history_participant_view_model.dart';
 import 'package:heyo/modules/features/call_history/presentation/models/call_history_view_model/call_history_view_model.dart';
 import 'package:heyo/modules/features/call_history/utils/call_history_utils.dart';
+import 'package:heyo/app/modules/shared/utils/app_log.dart';
 import 'package:heyo/modules/features/contact/domain/contact_repo.dart';
 import 'package:heyo/modules/features/contact/usecase/contact_listener_use_case.dart';
 import 'package:heyo/modules/features/contact/usecase/delete_contact_use_case.dart';
@@ -76,7 +76,7 @@ class CallHistoryDetailController
       callHistoryViewModel =
           await convertToCallHistoryViewModel(callHistoryDataModel);
     } catch (e) {
-      debugPrint(e.toString());
+      AppLog.write('call-history-load-error', {'errorType': e.runtimeType.toString()});
     }
 
     return callHistoryViewModel;
