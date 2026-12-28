@@ -590,7 +590,7 @@ class MessagesController extends GetxController {
     );
   }
 
-  stopSharingLiveLocation(LiveLocationMessageModel message) {
+  Future<void> stopSharingLiveLocation(LiveLocationMessageModel message) async {
     Get.find<LiveLocationController>().removeIdFromSharingList(message.messageId);
 
     final index = messages.indexWhere((m) => m.messageId == message.messageId);
@@ -599,10 +599,11 @@ class MessagesController extends GetxController {
       return;
     }
 
-    messages[index] = message.copyWith(endTime: DateTime.now());
+    final stopped = message.copyWith(endTime: DateTime.now());
+    messages[index] = stopped;
     messages.refresh();
-
-    // Todo (libp2p): update message
+    await messageRepository.updateMessage(message: stopped, chatId: chatId);
+    // Incoming updates are treated as reactions, so a stop is not sent on the wire.
   }
 
   //TODO Ramin, this is a part of send method in our use case

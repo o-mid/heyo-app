@@ -102,6 +102,10 @@ class UpdateMessageUseCase {
         chatName: chatName,
       ),
     );
+    final operationSeq = DateTime.now().microsecondsSinceEpoch;
+    final operationId = '${message.messageId}-$operationSeq';
+    processedMessage.messageJson['operationId'] = operationId;
+    processedMessage.messageJson['operationSeq'] = operationSeq;
 
     final db = await appDatabaseProvider.database;
     final store = core.MessageStore(db);
@@ -116,6 +120,9 @@ class UpdateMessageUseCase {
         client: txn,
       );
       for (final remoteId in remoteCoreIds) {
+        if (remoteId.isEmpty || remoteId == localCoreID) {
+          continue;
+        }
         await outbox.put(
           core.OutboxRow(
             chatId: chatId,
@@ -123,6 +130,7 @@ class UpdateMessageUseCase {
             recipientId: remoteId,
             kind: core.OutboxKind.reaction,
             payload: processedMessage.messageJson,
+            operationId: operationId,
           ),
           client: txn,
         );

@@ -8,6 +8,7 @@ import 'package:heyo/app/modules/messages/data/models/reply_to_model.dart';
 import 'package:heyo/app/modules/messages/connection/connection_repo.dart';
 import 'package:heyo/app/modules/messages/connection/models/data_channel_message_model.dart';
 import 'package:heyo/app/modules/shared/data/providers/database/app_database.dart';
+import 'package:heyo/app/modules/shared/data/repository/account/account_repository.dart';
 import 'package:messaging_core/messaging_core.dart' as core;
 import 'package:tuple/tuple.dart';
 
@@ -24,12 +25,14 @@ class SendMessageUseCase {
     required this.connectionRepository,
     required this.processor,
     required this.appDatabaseProvider,
+    required this.accountInfo,
   });
 
   final MessagesAbstractRepo messagesRepo;
   final MessageProcessor processor;
   final ConnectionRepository connectionRepository;
   final AppDatabaseProvider appDatabaseProvider;
+  final AccountRepository accountInfo;
 
   execute(
       {required MessageConnectionType messageConnectionType,
@@ -81,8 +84,9 @@ class SendMessageUseCase {
           client: txn,
         );
       }
+      final selfId = await accountInfo.getUserAddress() ?? '';
       for (final remoteId in remoteCoreIds) {
-        if (remoteId.isEmpty) {
+        if (remoteId.isEmpty || remoteId == selfId) {
           continue;
         }
         await outbox.put(

@@ -64,6 +64,7 @@ class RTCSession {
   final bool isAudioCall = false;
   final List<RTCIceCandidate> remoteCandidates = [];
   RTCSessionStatus rtcSessionStatus = RTCSessionStatus.none;
+  bool offerStarted = false;
   Function(RTCSessionStatus)? onNewRTCSessionStatus;
   Function(RTCSession)? onRTCSessionConnected;
 

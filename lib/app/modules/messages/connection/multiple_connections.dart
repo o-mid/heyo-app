@@ -14,6 +14,7 @@ class MultipleConnectionHandler {
   final ConnectionContractor connectionContractor;
   final AccountRepository accountInfoRepo;
   String? selfCoreId;
+  final core.LiveConnectionTable liveSessions = core.LiveConnectionTable();
 
   MultipleConnectionHandler({
     required this.singleWebRTCConnection,
@@ -50,6 +51,7 @@ class MultipleConnectionHandler {
               ((currentTime - rtcSession.timeStamp) > 10000))) {
         connections[rtcSession.connectionId]?.dispose();
         connections.remove(rtcSession.connectionId);
+        liveSessions.connections.remove(rtcSession.connectionId);
         rtcSession = await _initiateSession(
           remoteCoreId,
         );
@@ -75,6 +77,7 @@ class MultipleConnectionHandler {
       connections[key]?.dispose();
     });
     connections.clear();
+    liveSessions.connections.clear();
   }
 
   _removePeerConnections(String remoteCoreId) {
@@ -84,6 +87,7 @@ class MultipleConnectionHandler {
     for (final element in items) {
       connections[element.connectionId]?.dispose();
       connections.remove(element.connectionId);
+      liveSessions.connections.remove(element.connectionId);
     }
   }
 
@@ -96,6 +100,7 @@ class MultipleConnectionHandler {
       connections[element.connectionId]?.dispose();
 
       connections.remove(element.connectionId);
+      liveSessions.connections.remove(element.connectionId);
     }
   }
 
@@ -178,6 +183,11 @@ class MultipleConnectionHandler {
       onRTCSessionConnected?.call(rtc);
     };
     connections[connectionId] = rtcSession;
+    liveSessions.adopt(
+      connectionId: connectionId,
+      remoteCoreId: remoteCoreId,
+      createdAtMs: rtcSession.timeStamp,
+    );
     onNewRTCSessionCreated?.call(rtcSession);
     _setRemotePeerId(connectionId, remotePeerId);
     return rtcSession;
@@ -222,20 +232,28 @@ class MultipleConnectionHandler {
           if (!core.isNumericConnectionId(connectionId)) {
             return;
           }
+          selfCoreId ??= await accountInfoRepo.getUserAddress();
+          final action = _actionFor(
+            type: 'initiate',
+            remoteCoreId: remoteCoreId,
+            incomingConnectionId: connectionId,
+          );
+          if (action == core.LiveSignalAction.ignore) {
+            return;
+          }
+          if (action == core.LiveSignalAction.keepAndOffer) {
+            final existing = getLatestRemoteConnections(remoteCoreId);
+            if (existing != null) {
+              await singleWebRTCConnection.startSession(existing);
+            }
+            return;
+          }
           RTCSession rtcSession = await _getConnection(
             connectionId,
             remoteCoreId,
             remotePeerId,
           );
-          selfCoreId ??= await accountInfoRepo.getUserAddress();
-          final self = selfCoreId;
-          if (self == null ||
-              core.SessionChoice(
-                clock: const core.SystemClock(),
-                selfCoreId: self,
-              ).shouldStartOffer(selfCoreId: self, remoteCoreId: remoteCoreId)) {
-            await singleWebRTCConnection.startSession(rtcSession);
-          }
+          await singleWebRTCConnection.startSession(rtcSession);
         }
         break;
       case offer:
@@ -246,16 +264,12 @@ class MultipleConnectionHandler {
           }
 
           selfCoreId ??= await accountInfoRepo.getUserAddress();
-          final self = selfCoreId;
-          final existing = getLatestRemoteConnections(remoteCoreId);
-          if (self != null &&
-              existing != null &&
-              existing.rtcSessionStatus != RTCSessionStatus.none &&
-              core.SessionChoice(
-                clock: const core.SystemClock(),
-                selfCoreId: self,
-              ).shouldStartOffer(selfCoreId: self, remoteCoreId: remoteCoreId)) {
-            // Larger id already offered. Keep that offer.
+          final action = _actionFor(
+            type: 'offer',
+            remoteCoreId: remoteCoreId,
+            incomingConnectionId: connectionId,
+          );
+          if (action == core.LiveSignalAction.ignore) {
             return;
           }
 
@@ -275,6 +289,15 @@ class MultipleConnectionHandler {
           if (!core.isNumericConnectionId(connectionId)) {
             return;
           }
+          selfCoreId ??= await accountInfoRepo.getUserAddress();
+          final action = _actionFor(
+            type: 'answer',
+            remoteCoreId: remoteCoreId,
+            incomingConnectionId: connectionId,
+          );
+          if (action == core.LiveSignalAction.ignore) {
+            return;
+          }
 
           RTCSession rtcSession = await _getConnection(
             connectionId,
@@ -292,6 +315,15 @@ class MultipleConnectionHandler {
           if (!core.isNumericConnectionId(connectionId)) {
             return;
           }
+          selfCoreId ??= await accountInfoRepo.getUserAddress();
+          final action = _actionFor(
+            type: 'candidate',
+            remoteCoreId: remoteCoreId,
+            incomingConnectionId: connectionId,
+          );
+          if (action == core.LiveSignalAction.ignore) {
+            return;
+          }
 
           RTCSession rtcSession = await _getConnection(
             connectionId,
@@ -304,5 +336,30 @@ class MultipleConnectionHandler {
         }
         break;
     }
+  }
+
+  core.LiveSignalAction _actionFor({
+    required String type,
+    required String remoteCoreId,
+    required String incomingConnectionId,
+  }) {
+    final self = selfCoreId;
+    if (self == null) {
+      return core.LiveSignalAction.adoptAndApply;
+    }
+    final existing = getLatestRemoteConnections(remoteCoreId);
+    final slot = liveSessions.latestFor(remoteCoreId);
+    if (slot != null && existing != null) {
+      slot.failed = existing.rtcSessionStatus == RTCSessionStatus.failed;
+      slot.offerStarted = existing.offerStarted ||
+          existing.rtcSessionStatus != RTCSessionStatus.none;
+    }
+    return liveSessions.actionFor(
+      type: type,
+      selfCoreId: self,
+      remoteCoreId: remoteCoreId,
+      incomingConnectionId: incomingConnectionId,
+      nowMs: DateTime.now().millisecondsSinceEpoch,
+    );
   }
 }

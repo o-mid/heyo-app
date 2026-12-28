@@ -62,6 +62,11 @@ class SingleWebRTCConnection {
   }
 
   Future<bool> startSession(RTCSession rtcSession) async {
+    if (rtcSession.offerStarted) {
+      AppLog.write('rtc-offer-already-started', {'connectionId': rtcSession.connectionId});
+      return true;
+    }
+    rtcSession.offerStarted = true;
     AppLog.write('rtc-start-session');
     await rtcSession.createDataChannel();
     RTCSessionDescription rtcSessionDescription =

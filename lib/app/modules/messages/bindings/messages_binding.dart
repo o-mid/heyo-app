@@ -70,6 +70,7 @@ class MessagesBinding extends Bindings {
           connectionRepository: connectionRepository,
           processor: MessageProcessor(),
           appDatabaseProvider: Get.find<AppDatabaseProvider>(),
+          accountInfo: Get.find<AccountRepository>(),
         ),
         updateMessageUseCase: UpdateMessageUseCase(
           accountInfo: Get.find<AccountRepository>(),
@@ -90,6 +91,7 @@ class MessagesBinding extends Bindings {
           connectionRepository: connectionRepository,
           processor: MessageProcessor(),
           appDatabaseProvider: Get.find<AppDatabaseProvider>(),
+          accountInfo: Get.find<AccountRepository>(),
         ),
       ),
     );

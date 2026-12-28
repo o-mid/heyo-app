@@ -116,8 +116,7 @@ class _ActiveLiveLocationState extends State<ActiveLiveLocationWidget> {
       );
     }
 
-    durationString +=
-        durationString += LocaleKeys.MessagesPage_liveShareRemainingMinute.trPluralParams(
+    durationString += LocaleKeys.MessagesPage_liveShareRemainingMinute.trPluralParams(
       LocaleKeys.MessagesPage_liveShareRemainingMinutes,
       minutes,
       {"count": minutes.toString()},

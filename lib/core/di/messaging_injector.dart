@@ -8,11 +8,9 @@ import 'package:heyo/app/modules/messages/connection/data/received_messaging_dat
 import 'package:heyo/app/modules/messages/connection/data/wifi_direct_messaging_connection.dart';
 import 'package:heyo/app/modules/messages/connection/rtc_connection_repo.dart';
 import 'package:heyo/app/modules/messages/connection/sync_messages.dart';
-import 'package:heyo/app/modules/messages/data/message_processor.dart';
 import 'package:heyo/app/modules/messages/data/provider/messages_provider.dart';
 import 'package:heyo/app/modules/messages/data/repo/messages_abstract_repo.dart';
 import 'package:heyo/app/modules/messages/data/repo/messages_repo.dart';
-import 'package:heyo/app/modules/messages/data/usecases/send_message_usecase.dart';
 import 'package:heyo/app/modules/shared/controllers/audio_message_controller.dart';
 import 'package:heyo/app/modules/shared/controllers/global_message_controller.dart';
 import 'package:heyo/app/modules/shared/controllers/video_message_controller.dart';
@@ -94,21 +92,6 @@ class MessagingInjector with NormalPriorityInjector, HighPriorityInjector {
           multipleConnectionHandler: inject.get(),
           accountInfo: inject.get(),
           chatHistoryRepo: inject.get(),
-          messagesRepo: MessagesRepo(
-            messagesProvider: MessagesProvider(
-              appDatabaseProvider: inject.get<AppDatabaseProvider>(),
-            ),
-          ),
-          sendMessageUseCase: SendMessageUseCase(
-            messagesRepo: MessagesRepo(
-              messagesProvider: MessagesProvider(
-                appDatabaseProvider: inject.get<AppDatabaseProvider>(),
-              ),
-            ),
-            connectionRepository: inject.get<RTCMessagingConnectionRepository>(),
-            processor: MessageProcessor(),
-            appDatabaseProvider: inject.get<AppDatabaseProvider>(),
-          ),
           dataHandler: inject.get(),
           dataChannelMessagingConnection: inject.get(),
         ),
