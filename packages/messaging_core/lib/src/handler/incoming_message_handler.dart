@@ -230,7 +230,7 @@ class IncomingMessageHandler {
   }) async {
     try {
       final wrapped = WrappedMessageModel.fromJson(receivedJson);
-      return _peerMayAct(remoteCoreId, wrapped);
+      return await _peerMayAct(remoteCoreId, wrapped);
     } catch (_) {
       return false;
     }

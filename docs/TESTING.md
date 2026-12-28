@@ -11,7 +11,7 @@ dart test
 
 These tests use real fixtures in the old message JSON format.
 
-GitHub Actions can run that same pair without the private packages. See `.github/workflows/messaging_core.yml`.
+GitHub Actions runs that same pair without the private packages. See `.github/workflows/messaging_core.yml`. The first `modernise` push failed because Dart 3.14 treats a bare `return` of a `Future` inside `try` as a warning, and `dart analyze` exits 2 on warnings. `peerMayAct` now awaits that call.
 
 ## App
 
