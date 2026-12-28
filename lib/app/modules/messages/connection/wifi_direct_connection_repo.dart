@@ -11,6 +11,8 @@ import 'package:heyo/app/modules/shared/data/models/messages_view_arguments_mode
 import 'package:heyo/app/modules/messages/connection/models/data_channel_message_model.dart';
 import 'package:heyo/app/modules/messages/connection/connection_repo.dart';
 
+import 'package:heyo/app/modules/shared/utils/app_log.dart';
+
 import 'connection_data_handler.dart';
 import 'data/wifi_direct_messaging_connection.dart';
 import 'models/models.dart';
@@ -65,18 +67,14 @@ class WiFiDirectConnectionRepoImpl extends ConnectionRepository {
       {required String remoteId, MultipleConnectionHandler? multipleConnectionHandler}) async {
     if (this.remoteId == remoteId) {
       // TODO remove debug output
-      print(
-        'WifiDirectConnectionController(remoteId $remoteId): initMessagingConnection -> already connected',
-      );
+      AppLog.write('wifi-direct-already-connected', {'remoteId': remoteId});
       return;
     }
 
     _initWiFiDirect();
 
     // TODO remove debug output
-    print(
-      'WifiDirectConnectionController: initMessagingConnection($remoteId), status ${(_heyoWifiDirect!.peerList.peers[remoteId] as Peer).status.name}',
-    );
+    AppLog.write('wifi-direct-init', {'remoteId': remoteId});
     this.remoteId = remoteId;
 
     switch ((_heyoWifiDirect!.peerList.peers[remoteId] as Peer).status) {
@@ -92,7 +90,7 @@ class WiFiDirectConnectionRepoImpl extends ConnectionRepository {
 
   @override
   Future<void> sendTextMessage({required String text, required String remoteCoreId}) async {
-    print('WifiDirectConnectionController(remoteId $remoteCoreId): sendTextMessage');
+    AppLog.write('wifi-direct-send-text', {'remoteCoreId': remoteCoreId});
 
     // TODO needs to be optimized to remove the redundant null check _heyoWifiDirect
     _initWiFiDirect();
@@ -111,9 +109,7 @@ class WiFiDirectConnectionRepoImpl extends ConnectionRepository {
     _initWiFiDirect();
 
     // TODO implement binary sending
-    print(
-      'WifiDirectConnectionController(remoteId $remoteCoreId): sendBinaryData() header ${sendingMessage.header.toString()}',
-    );
+    AppLog.write('wifi-direct-send-binary', {'remoteCoreId': remoteCoreId, 'chunkLength': sendingMessage.chunk.length});
 
     _heyoWifiDirect!.sendBinaryData(
       receiver: remoteCoreId,
@@ -133,14 +129,12 @@ class WiFiDirectConnectionRepoImpl extends ConnectionRepository {
   void _initWiFiDirect() {
     _heyoWifiDirect = wifiDirectWrapper!.pluginInstance;
     if (_heyoWifiDirect == null) {
-      print(
-        "HeyoWifiDirect plugin not initialized! Wi-Fi Direct functionality may not be available",
-      );
+      AppLog.write('wifi-direct-plugin-missing');
     }
   }
 
   void handleWifiDirectEvents(WifiDirectEvent event) {
-    print('WifiDirectConnectionController(remoteId $remoteId): WifiDirect event: ${event.type}');
+    AppLog.write('wifi-direct-event', {'type': event.type});
     switch (event.type) {
       case EventType.linkedPeer:
         remoteId = (event.message as Peer).coreID;
@@ -177,9 +171,7 @@ class WiFiDirectConnectionRepoImpl extends ConnectionRepository {
   }
 
   wifiDirectmessageHandler(HeyoWifiDirectMessage message) {
-    print(
-      'WifiDirectConnectionController(remoteId $remoteId): binary: ${message.isBinary}, from ${message.senderId} to ${message.receiverId}',
-    );
+    AppLog.write('wifi-direct-message', {'isBinary': message.isBinary});
 
     message.isBinary
         ? handleWifiDirectBinary(binaryData: message.body as Uint8List, remoteCoreId: remoteId!)
@@ -207,49 +199,18 @@ class WiFiDirectConnectionRepoImpl extends ConnectionRepository {
     required Map<String, dynamic> receivedJson,
     required String remoteCoreId,
   }) async {
-    WrappedMessageModel channelMessage = WrappedMessageModel.fromJson(receivedJson);
-    final allowed = await dataHandler.peerMayAct(
+    final result = await dataHandler.handleIncoming(
       remoteCoreId: remoteCoreId,
       receivedJson: receivedJson,
     );
-    if (!allowed) {
+    if (result.dropped) {
       return;
     }
-    switch (channelMessage.dataChannelMessagetype) {
-      case MessageType.message:
-        var confirmationValues = await dataHandler.saveReceivedMessage(
-          receivedMessageJson: channelMessage.message,
-          chatId: channelMessage.chatId,
-          coreId: remoteCoreId,
-          isGroupChat: channelMessage.remoteCoreIds.length > 2,
-          chatName: channelMessage.chatName,
-          remoteCoreIds: List<String>.from(channelMessage.remoteCoreIds),
-        );
-        await confirmMessageById(
-          messageId: confirmationValues.item1,
-          status: confirmationValues.item2,
-          remoteCoreId: remoteCoreId,
-        );
-      case MessageType.delete:
-        await dataHandler.deleteReceivedMessage(
-          receivedDeleteJson: channelMessage.message,
-          chatId: channelMessage.chatId,
-          remoteCoreId: remoteCoreId,
-        );
-
-      case MessageType.update:
-        await dataHandler.updateReceivedMessage(
-          receivedUpdateJson: channelMessage.message,
-          chatId: channelMessage.chatId,
-          remoteCoreId: remoteCoreId,
-        );
-
-      case MessageType.confirm:
-        await dataHandler.confirmReceivedMessage(
-          receivedconfirmJson: channelMessage.message,
-          chatId: channelMessage.chatId,
-          remoteCoreId: remoteCoreId,
-        );
+    if (result.confirmJson != null) {
+      await sendTextMessage(
+        text: result.confirmJson!,
+        remoteCoreId: remoteCoreId,
+      );
     }
   }
 
@@ -259,20 +220,20 @@ class WiFiDirectConnectionRepoImpl extends ConnectionRepository {
     required String remoteCoreId,
   }) async {
     DataBinaryMessage message = DataBinaryMessage.parse(binaryData);
-    print('handleDataChannelBinary header ${message.header.toString()}');
-    print('handleDataChannelBinary chunk length ${message.chunk.length}');
+    AppLog.write('wifi-direct-binary-header');
+    AppLog.write('wifi-direct-binary-chunk', {'chunkLength': message.chunk.length});
 
     if (message.chunk.isNotEmpty) {
       if (currentBinaryState == null) {
         currentBinaryState = BinaryFileReceivingState(message.filename, message.meta);
-        print('RECEIVER: New file transfer and State started');
+        AppLog.write('wifi-direct-binary-start');
       }
       currentBinaryState!.pendingMessages[message.chunkStart] = message;
       await dataHandler.handleReceivedBinaryData(
           currentBinaryState: currentBinaryState!, remoteCoreId: remoteCoreId);
     } else {
       // handle the acknowledge
-      print(message.header);
+      AppLog.write('wifi-direct-binary-ack');
 
       return;
     }

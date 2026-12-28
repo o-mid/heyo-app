@@ -22,6 +22,7 @@ import '../data/repo/messages_repo.dart';
 import '../utils/message_from_json.dart';
 import '../../notifications/controllers/notifications_controller.dart';
 import 'models/data_channel_message_model.dart';
+import 'package:heyo/app/modules/shared/utils/app_log.dart';
 
 class DataHandler {
   final MessagesRepo messagesRepo;
@@ -40,7 +41,9 @@ class DataHandler {
     required this.appDatabaseProvider,
   });
 
-  Future<core.IncomingMessageHandler> _incomingHandler() async {
+  Future<core.IncomingMessageHandler> _incomingHandler({
+    core.DataSender? sender,
+  }) async {
     final db = await appDatabaseProvider.database;
     final selfId = await accountInfoRepo.getUserAddress() ?? '';
     return core.IncomingMessageHandler(
@@ -48,7 +51,73 @@ class DataHandler {
       chats: AppChatDirectory(chatHistoryRepo),
       selfCoreId: selfId,
       clock: const core.SystemClock(),
+      sender: sender,
     );
+  }
+
+  Future<core.IncomingResult> handleIncoming({
+    required String remoteCoreId,
+    required Map<String, dynamic> receivedJson,
+    core.DataSender? sender,
+  }) async {
+    String? chatId;
+    String? messageId;
+    var existed = false;
+    try {
+      final wrapped = WrappedMessageModel.fromJson(receivedJson);
+      chatId = wrapped.chatId;
+      if (wrapped.dataChannelMessagetype == MessageType.message) {
+        messageId = wrapped.message['messageId'] as String?;
+        if (messageId != null) {
+          existed = await messagesRepo.getMessageById(
+                messageId: messageId,
+                chatId: wrapped.chatId,
+              ) !=
+              null;
+        }
+      }
+    } catch (_) {
+      // handleJson drops a bad wrapper with a reason.
+    }
+
+    final handler = await _incomingHandler(sender: sender);
+    final result = await handler.handleJson(
+      remoteCoreId: remoteCoreId,
+      receivedJson: receivedJson,
+    );
+    if (result.dropped || chatId == null || messageId == null || existed) {
+      return result;
+    }
+
+    final stored = await messagesRepo.getMessageById(
+      messageId: messageId,
+      chatId: chatId,
+    );
+    if (stored == null) {
+      return result;
+    }
+    final contact = await getContactByIdUseCase.execute(remoteCoreId);
+    if (contact?.name != null) {
+      await messagesRepo.updateMessage(
+        message: stored.copyWith(senderName: contact!.name),
+        chatId: chatId,
+      );
+    }
+    final chat = await chatHistoryRepo.getChat(chatId);
+    await notifyReceivedMessage(
+      receivedMessage: stored,
+      chatId: chatId,
+      senderName: contact?.name ?? chat?.name ?? remoteCoreId,
+    );
+    return result;
+  }
+
+  Future<void> resendPendingForRecipient({
+    required String recipientId,
+    required core.DataSender sender,
+  }) async {
+    final handler = await _incomingHandler(sender: sender);
+    await handler.resendPendingForRecipient(recipientId);
   }
 
   Future<bool> peerMayAct({
@@ -313,9 +382,6 @@ class DataHandler {
       timestamp: receivedMessage.timestamp.toLocal(),
       isGroupChat: isGroupChat,
       name: isGroupChat ? chatName : chatmodel.name,
-      participants: remoteCoreIds
-          .map((e) => MessagingParticipantModel(coreId: e, chatId: chatId))
-          .toList(),
     );
 
     if (chatmodel != null) {
@@ -323,7 +389,7 @@ class DataHandler {
     }
 
     if (notify) {
-      print("notifyyyyy $chatId");
+      AppLog.write('notify-received', {'chatId': chatId});
 
       await notifyReceivedMessage(
         receivedMessage: receivedMessage,

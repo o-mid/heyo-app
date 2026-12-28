@@ -68,8 +68,6 @@ class DeleteMessageUseCase {
 
     final deleteMessagesJson = DeleteMessageModel(messageIds: messageIds).toJson();
 
-    await messagesRepo.deleteMessages(messageIds: messageIds, chatId: chatId);
-
     final processedMessage = await processor.getMessageDetails(
       channelMessageType: ChannelMessageType.delete(
         message: deleteMessagesJson,
@@ -80,20 +78,29 @@ class DeleteMessageUseCase {
     );
 
     final db = await appDatabaseProvider.database;
+    final store = core.MessageStore(db);
     final outbox = core.OutboxStore(db);
-    for (final remoteId in remoteCoreIds) {
-      for (final messageId in messageIds) {
-        await outbox.put(
-          core.OutboxRow(
-            chatId: chatId,
-            messageId: messageId,
-            recipientId: remoteId,
-            kind: core.OutboxKind.delete,
-            payload: Map<String, dynamic>.from(processedMessage.messageJson),
-          ),
-        );
+    await store.transaction((txn) async {
+      await store.deleteMessages(
+        messageIds: messageIds,
+        chatId: chatId,
+        client: txn,
+      );
+      for (final remoteId in remoteCoreIds) {
+        for (final messageId in messageIds) {
+          await outbox.put(
+            core.OutboxRow(
+              chatId: chatId,
+              messageId: messageId,
+              recipientId: remoteId,
+              kind: core.OutboxKind.delete,
+              payload: Map<String, dynamic>.from(processedMessage.messageJson),
+            ),
+            client: txn,
+          );
+        }
       }
-    }
+    });
 
     await connectionRepository.sendTextMessage(
       messageConnectionType: messageConnectionType,

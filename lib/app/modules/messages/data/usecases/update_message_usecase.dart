@@ -83,7 +83,7 @@ class UpdateMessageUseCase {
       },
     );
 
-    await messagesRepo.updateMessage(message: updatedMessage, chatId: chatId);
+    // Local reaction and outbox rows are written together after the payload exists.
 
     var updatedMessageJson =
         UpdateMessageModel(message: updatedMessage.copyWith(reactions: updatedMessage.reactions))
@@ -104,18 +104,30 @@ class UpdateMessageUseCase {
     );
 
     final db = await appDatabaseProvider.database;
+    final store = core.MessageStore(db);
     final outbox = core.OutboxStore(db);
-    for (final remoteId in remoteCoreIds) {
-      await outbox.put(
-        core.OutboxRow(
-          chatId: chatId,
-          messageId: message.messageId,
-          recipientId: remoteId,
-          kind: core.OutboxKind.reaction,
-          payload: processedMessage.messageJson,
-        ),
+    final coreUpdated = core.messageFromJson(
+      Map<String, dynamic>.from(updatedMessage.toJson()),
+    );
+    await store.transaction((txn) async {
+      await store.updateMessage(
+        message: coreUpdated,
+        chatId: chatId,
+        client: txn,
       );
-    }
+      for (final remoteId in remoteCoreIds) {
+        await outbox.put(
+          core.OutboxRow(
+            chatId: chatId,
+            messageId: message.messageId,
+            recipientId: remoteId,
+            kind: core.OutboxKind.reaction,
+            payload: processedMessage.messageJson,
+          ),
+          client: txn,
+        );
+      }
+    });
 
     await connectionRepository.sendTextMessage(
       messageConnectionType: messageConnectionType,

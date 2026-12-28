@@ -10,6 +10,10 @@ import 'package:heyo/app/modules/shared/data/repository/account/account_reposito
 import 'package:heyo/app/modules/p2p_node/p2p_state.dart';
 import 'package:heyo/app/modules/messages/utils/message_to_send_message_type.dart';
 import 'package:heyo/modules/features/chats/presentation/models/chat_model/chat_history_model.dart';
+import 'package:heyo/app/modules/messages/connection/connection_data_handler.dart';
+import 'package:heyo/app/modules/messages/connection/data/app_data_sender.dart';
+import 'package:heyo/app/modules/messages/connection/data/data_channel_messaging_connection.dart';
+import 'package:heyo/app/modules/shared/utils/app_log.dart';
 
 import 'multiple_connections.dart';
 
@@ -21,6 +25,8 @@ class SyncMessages {
     required this.chatHistoryRepo,
     required this.messagesRepo,
     required this.sendMessageUseCase,
+    required this.dataHandler,
+    required this.dataChannelMessagingConnection,
   }) {
     _init();
   }
@@ -31,6 +37,8 @@ class SyncMessages {
   final ChatHistoryRepo chatHistoryRepo;
   final MessagesAbstractRepo messagesRepo;
   final SendMessageUseCase sendMessageUseCase;
+  final DataHandler dataHandler;
+  final DataChannelMessagingConnection dataChannelMessagingConnection;
 
   _init() async {
     _initiateConnections();
@@ -40,7 +48,7 @@ class SyncMessages {
 
   void _sendUnsentMessages() {
     multipleConnectionHandler.onRTCSessionConnected = (rtcSession) async {
-      print("syncMessages: onRTCSessionConnected: ${rtcSession.connectionId} ");
+      AppLog.write('session-connected', {'connectionId': rtcSession.connectionId});
       final deadline = DateTime.now().add(const Duration(seconds: 15));
       while (!rtcSession.isDataChannelConnectionAvailable &&
           DateTime.now().isBefore(deadline)) {
@@ -49,6 +57,11 @@ class SyncMessages {
       if (!rtcSession.isDataChannelConnectionAvailable) {
         return;
       }
+      await dataHandler.resendPendingForRecipient(
+        recipientId: rtcSession.remotePeer.remoteCoreId,
+        sender: AppDataSender(dataChannelMessagingConnection),
+      );
+
       List<ChatHistoryModel> userChats =
           await chatHistoryRepo.getChatsFromUserId(rtcSession.remotePeer.remoteCoreId);
 
@@ -57,17 +70,17 @@ class SyncMessages {
 
         final List<MessageModel?> unsentMessages = await messagesRepo.getUnsentMessages(chatId);
 
-        print("syncMessages: size : ${unsentMessages.length} ");
+        AppLog.write('sync-unsent-count', {'count': unsentMessages.length, 'chatId': chatId});
 
         for (var message in unsentMessages) {
-          print("syncMessages: message: ${rtcSession.connectionId} ");
+          AppLog.write('sync-unsent-item', {'connectionId': rtcSession.connectionId});
 
           if (message != null) {
-            print("syncMessages: sendMessageType: ${rtcSession.connectionId} ");
+            AppLog.write('sync-unsent-present', {'connectionId': rtcSession.connectionId});
 
             SendMessageType? sendMessageType = message.getSendMessageType(chatId);
             if (sendMessageType != null) {
-              print("syncMessages: execute: ${rtcSession.connectionId} ");
+              AppLog.write('sync-unsent-type', {'connectionId': rtcSession.connectionId});
 
               await sendMessageUseCase.execute(
                   messageConnectionType: MessageConnectionType.RTC_DATA_CHANNEL,
@@ -76,8 +89,7 @@ class SyncMessages {
                   remoteCoreIds: chat.participants.map((e) => e.coreId).toList(),
                   isUpdate: true,
                   messageModel: message);
-              print(
-                  "syncMessages: Message sent: $sendMessageType : ${chat.participants.toList()} ");
+              AppLog.write('sync-unsent-sent', {'type': sendMessageType.runtimeType.toString(), 'participants': chat.participants.length});
             }
           }
         }
@@ -91,7 +103,7 @@ class SyncMessages {
         multipleConnectionHandler.selfCoreId =
             await accountInfo.getUserAddress();
         for (final value in await chatHistoryRepo.getAllChats()) {
-          print('syncMessages : _initiateConnections : getConnection');
+          AppLog.write('sync-initiate-connection');
           for (final element in value.participants) {
             multipleConnectionHandler.getConnection(element.coreId);
           }
@@ -108,7 +120,7 @@ class SyncMessages {
     // final selfCoreId = (await accountInfo.getCorePassCoreId())!;
     // multipleConnectionHandler.reset();
     // for (var value in await chatHistoryRepo.getAllChats()) {
-    //   print('syncMessages : _initiateConnections : getConnection');
+    //   AppLog.write('sync-initiate-connection');
     //
     //   multipleConnectionHandler.initiateConnections(value.id, selfCoreId);
     // }

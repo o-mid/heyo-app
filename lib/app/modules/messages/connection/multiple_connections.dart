@@ -4,6 +4,7 @@ import 'package:heyo/app/modules/connection/domain/connection_contractor.dart';
 import 'package:heyo/app/modules/messages/connection/single_webrtc_connection.dart';
 import 'package:heyo/app/modules/shared/data/repository/account/account_repository.dart';
 import 'package:messaging_core/messaging_core.dart' as core;
+import 'package:heyo/app/modules/shared/utils/app_log.dart';
 
 class MultipleConnectionHandler {
   Map<ConnectionId, RTCSession> connections = {};
@@ -33,19 +34,17 @@ class MultipleConnectionHandler {
   Future<RTCSession> getConnection(
     String remoteCoreId,
   ) async {
-    print("getConnection : $remoteCoreId");
+    AppLog.write('get-connection', {'remoteCoreId': remoteCoreId});
     //TODO debug remove in production
-    connections.forEach((key, value) {
-      print(
-          "getConnection : ${value.remotePeer.remoteCoreId} : ${value.connectionId} :  ${value.rtcSessionStatus}");
+    connections.forEach((key, _) {
+      AppLog.write('get-connection-existing', {'remoteCoreId': connections[key]?.remotePeer.remoteCoreId, 'connectionId': key, 'status': connections[key]?.rtcSessionStatus.name});
     });
 
     RTCSession? rtcSession = getLatestRemoteConnections(remoteCoreId);
     if (rtcSession != null) {
       _removePrevConnections(remoteCoreId, rtcSession.connectionId);
       int currentTime = DateTime.now().millisecondsSinceEpoch;
-      print(
-          "getConnection diff: ${currentTime} : ${rtcSession.timeStamp} : ${((currentTime - rtcSession.timeStamp) > 10000)}");
+      AppLog.write('get-connection-age', {'ageMs': currentTime - rtcSession.timeStamp, 'stale': (currentTime - rtcSession.timeStamp) > 10000});
       if (rtcSession.rtcSessionStatus == RTCSessionStatus.failed ||
           (rtcSession.rtcSessionStatus == RTCSessionStatus.none &&
               ((currentTime - rtcSession.timeStamp) > 10000))) {
@@ -101,7 +100,7 @@ class MultipleConnectionHandler {
   }
 
   RTCSession? getLatestRemoteConnections(String remoteCoreId) {
-    print("getLatestRemoteConnections method");
+    AppLog.write('get-latest-remote');
     final items = connections.values
         .where((element) => element.remotePeer.remoteCoreId == remoteCoreId)
         .toList();
@@ -109,7 +108,7 @@ class MultipleConnectionHandler {
 
     //TODO debug remove in production
     for (var value in items) {
-      print("getLatestRemoteConnections method ${value.timeStamp}");
+      AppLog.write('get-latest-remote-item', {'timeStamp': value.timeStamp});
     }
 
     if (items.isEmpty) {
@@ -124,7 +123,7 @@ class MultipleConnectionHandler {
     String remoteCoreId,
     String? remotePeerId,
   ) async {
-    print("_getConnection");
+    AppLog.write('get-connection-inner');
     if (connections[connectionId] == null) {
       _removePeerConnections(remoteCoreId);
       final rtcSession = await _createSession(
@@ -132,18 +131,18 @@ class MultipleConnectionHandler {
         remoteCoreId,
         remotePeerId,
       );
-      print("_getConnection new created");
+      AppLog.write('get-connection-created');
 
       return rtcSession;
     } else {
       RTCSession rtcSession = getLatestRemoteConnections(remoteCoreId)!;
       if (rtcSession.connectionId == connectionId) {
         _removePrevConnections(remoteCoreId, connectionId);
-        print("_getConnection the latest");
+        AppLog.write('get-connection-latest');
 
         return connections[connectionId] as RTCSession;
       } else {
-        print("_getConnection deprecated");
+        AppLog.write('get-connection-deprecated');
 
         _removePeerConnections(remoteCoreId);
         RTCSession rtcSession = await _createSession(
@@ -203,6 +202,9 @@ class MultipleConnectionHandler {
     if (self == null ||
         choice.shouldStartOffer(selfCoreId: self, remoteCoreId: remoteCoreId)) {
       singleWebRTCConnection.startSession(rtcSession);
+    } else {
+      // Smaller id asks the larger id to start the offer.
+      await singleWebRTCConnection.initiateSession(rtcSession);
     }
 
     return rtcSession;
@@ -211,22 +213,49 @@ class MultipleConnectionHandler {
   Future<void> onRequestReceived(
       Map<String, dynamic> mapData, String remoteCoreId, String remotePeerId) async {
     Map<String, dynamic> data = mapData[DATA] as Map<String, dynamic>;
-    print("onMessage, type: ${mapData['type']}");
+    AppLog.write('rtc-request', {'type': mapData['type']});
 
     switch (mapData['type']) {
-      /*case initiate:
+      case initiate:
         {
-          String connectionId = mapData[CONNECTION_ID];
-
-          RTCSession rtcSession =
-          await _getConnection(connectionId, remoteCoreId, remotePeerId);
-          singleWebRTCConnection.startSession(rtcSession);
+          final connectionId = mapData[CONNECTION_ID] as String;
+          if (!core.isNumericConnectionId(connectionId)) {
+            return;
+          }
+          RTCSession rtcSession = await _getConnection(
+            connectionId,
+            remoteCoreId,
+            remotePeerId,
+          );
+          selfCoreId ??= await accountInfoRepo.getUserAddress();
+          final self = selfCoreId;
+          if (self == null ||
+              core.SessionChoice(
+                clock: const core.SystemClock(),
+                selfCoreId: self,
+              ).shouldStartOffer(selfCoreId: self, remoteCoreId: remoteCoreId)) {
+            await singleWebRTCConnection.startSession(rtcSession);
+          }
         }
-        break;*/
+        break;
       case offer:
         {
           final connectionId = mapData[CONNECTION_ID] as String;
           if (!core.isNumericConnectionId(connectionId)) {
+            return;
+          }
+
+          selfCoreId ??= await accountInfoRepo.getUserAddress();
+          final self = selfCoreId;
+          final existing = getLatestRemoteConnections(remoteCoreId);
+          if (self != null &&
+              existing != null &&
+              existing.rtcSessionStatus != RTCSessionStatus.none &&
+              core.SessionChoice(
+                clock: const core.SystemClock(),
+                selfCoreId: self,
+              ).shouldStartOffer(selfCoreId: self, remoteCoreId: remoteCoreId)) {
+            // Larger id already offered. Keep that offer.
             return;
           }
 

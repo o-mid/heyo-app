@@ -109,6 +109,8 @@ class MessagingInjector with NormalPriorityInjector, HighPriorityInjector {
             processor: MessageProcessor(),
             appDatabaseProvider: inject.get<AppDatabaseProvider>(),
           ),
+          dataHandler: inject.get(),
+          dataChannelMessagingConnection: inject.get(),
         ),
       );
   }

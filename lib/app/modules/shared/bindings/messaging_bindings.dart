@@ -103,6 +103,8 @@ class MessagingBindings with NormalPriorityBindings, HighPriorityBindings {
               processor: MessageProcessor(),
               appDatabaseProvider: Get.find<AppDatabaseProvider>(),
             ),
+            dataHandler: Get.find(),
+            dataChannelMessagingConnection: Get.find(),
           ),
         ),
       );

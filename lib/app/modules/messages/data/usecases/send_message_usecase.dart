@@ -47,14 +47,6 @@ class SendMessageUseCase {
     if (msg == null) {
       return;
     }
-    if (isUpdate) {
-      await messagesRepo.updateMessage(
-          message: msg.copyWith(status: MessageStatus.sending), chatId: sendMessageType.chatId);
-    } else {
-      await messagesRepo.createMessage(
-          message: msg.copyWith(status: MessageStatus.sending), chatId: sendMessageType.chatId);
-    }
-
     final rawmessageJson = msg.toJson();
 
     final processedMessage = await processor.getMessageDetails(
@@ -69,21 +61,42 @@ class SendMessageUseCase {
       ),
     );
     final db = await appDatabaseProvider.database;
+    final store = core.MessageStore(db);
     final outbox = core.OutboxStore(db);
-    for (final remoteId in remoteCoreIds) {
-      if (remoteId.isEmpty) {
-        continue;
-      }
-      await outbox.put(
-        core.OutboxRow(
+    final coreMessage =
+        core.messageFromJson(Map<String, dynamic>.from(msg.toJson())).copyWith(
+              status: core.MessageStatus.sending,
+            );
+    await store.transaction((txn) async {
+      if (isUpdate) {
+        await store.updateMessage(
+          message: coreMessage,
           chatId: sendMessageType.chatId,
-          messageId: msg.messageId,
-          recipientId: remoteId,
-          kind: core.OutboxKind.message,
-          payload: Map<String, dynamic>.from(processedMessage.messageJson),
-        ),
-      );
-    }
+          client: txn,
+        );
+      } else {
+        await store.createMessage(
+          message: coreMessage,
+          chatId: sendMessageType.chatId,
+          client: txn,
+        );
+      }
+      for (final remoteId in remoteCoreIds) {
+        if (remoteId.isEmpty) {
+          continue;
+        }
+        await outbox.put(
+          core.OutboxRow(
+            chatId: sendMessageType.chatId,
+            messageId: msg.messageId,
+            recipientId: remoteId,
+            kind: core.OutboxKind.message,
+            payload: Map<String, dynamic>.from(processedMessage.messageJson),
+          ),
+          client: txn,
+        );
+      }
+    });
 
     if (isDataBinary && messageLocalPath.isNotEmpty) {
       // Todo: implement sending binary data
