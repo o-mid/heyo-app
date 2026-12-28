@@ -1,6 +1,26 @@
 import 'package:messaging_core/messaging_core.dart';
 import 'package:sembast/sembast_memory.dart';
 
+import 'fake_data_channel.dart';
+
+export 'fake_clock.dart';
+export 'fake_data_channel.dart';
+export 'memory_sender.dart';
+
+class ChannelSender implements DataSender {
+  ChannelSender(this.channels);
+
+  final Map<String, FakeDataChannel> channels;
+
+  @override
+  Future<void> send({
+    required String remoteCoreId,
+    required String payload,
+  }) async {
+    channels[remoteCoreId]?.send(payload);
+  }
+}
+
 Future<Database> openMemoryDb(String name) {
   return databaseFactoryMemory.openDatabase(name);
 }

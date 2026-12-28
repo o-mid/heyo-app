@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:messaging_core/messaging_core.dart';
 import 'package:test/test.dart';
 
+import 'fake_account_session.dart';
+
 void main() {
   test('logout opens intro when the account is gone', () async {
     final session = FakeAccountSession(loggedIn: true);

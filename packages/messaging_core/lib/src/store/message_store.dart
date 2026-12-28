@@ -13,18 +13,29 @@ class MessageStore {
   static const String messagesStoreName = 'messages';
   final _store = StoreRef<String, List<Object?>>(messagesStoreName);
 
+  Future<T> transaction<T>(Future<T> Function(Transaction txn) action) {
+    return _db.transaction(action);
+  }
+
   Future<void> createMessage({
     required MessageModel message,
     required String chatId,
+    DatabaseClient? client,
   }) async {
-    await _db.transaction((txn) async {
-      var messages = await _store.record(chatId).get(txn) ?? [];
+    Future<void> write(DatabaseClient c) async {
+      var messages = await _store.record(chatId).get(c) ?? [];
       messages = cloneList(messages);
       // store the messages in db with local timestamp (not utc) to avoid issues with timezones
       messages
           .add(message.copyWith(timestamp: message.timestamp.toLocal()).toJson());
-      await _store.record(chatId).put(txn, messages);
-    });
+      await _store.record(chatId).put(c, messages);
+    }
+
+    if (client != null) {
+      await write(client);
+      return;
+    }
+    await _db.transaction(write);
   }
 
   Future<List<MessageModel>> getMessages(String chatId) async {
@@ -58,17 +69,23 @@ class MessageStore {
   Future<MessageModel?> updateMessage({
     required MessageModel message,
     required String chatId,
+    DatabaseClient? client,
   }) async {
-    return _db.transaction((txn) async {
-      final messages = await _readMessages(txn, chatId);
+    Future<MessageModel?> write(DatabaseClient c) async {
+      final messages = await _readMessages(c, chatId);
       final index = messages.indexWhere((m) => m.messageId == message.messageId);
       if (index < 0) {
         return null;
       }
       messages[index] = message;
-      await _writeMessages(txn, chatId, messages);
+      await _writeMessages(c, chatId, messages);
       return message;
-    });
+    }
+
+    if (client != null) {
+      return write(client);
+    }
+    return _db.transaction(write);
   }
 
   Future<MessageModel?> getMessageById({
@@ -102,12 +119,32 @@ class MessageStore {
   Future<void> deleteMessages({
     required List<String> messageIds,
     required String chatId,
+    DatabaseClient? client,
   }) async {
-    await _db.transaction((txn) async {
-      final messages = await _readMessages(txn, chatId);
+    Future<void> write(DatabaseClient c) async {
+      final messages = await _readMessages(c, chatId);
       messages.removeWhere((m) => messageIds.contains(m.messageId));
-      await _writeMessages(txn, chatId, messages);
-    });
+      await _writeMessages(c, chatId, messages);
+    }
+
+    if (client != null) {
+      await write(client);
+      return;
+    }
+    await _db.transaction(write);
+  }
+
+  Future<MessageModel?> getMessageByIdOn({
+    required DatabaseClient client,
+    required String messageId,
+    required String chatId,
+  }) async {
+    final messages = await _readMessages(client, chatId);
+    final index = messages.indexWhere((m) => m.messageId == messageId);
+    if (index < 0) {
+      return null;
+    }
+    return messages[index];
   }
 
   Future<int> getUnReadMessagesCount(String chatId) async {

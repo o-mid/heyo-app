@@ -24,7 +24,7 @@ void main() {
       chats: chats,
       selfCoreId: selfId,
       clock: FakeClock(DateTime.utc(2024, 6, 1)),
-      channels: {peerId: FakeDataChannel(), otherId: FakeDataChannel()},
+      sender: ChannelSender({peerId: FakeDataChannel(), otherId: FakeDataChannel()}),
     );
     await chats.addChat(
       ChatRecord(

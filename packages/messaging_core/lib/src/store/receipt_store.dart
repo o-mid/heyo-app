@@ -14,8 +14,9 @@ class ReceiptStore {
     required String chatId,
     required String messageId,
     required String recipientId,
+    DatabaseClient? client,
   }) async {
-    await _store.record(_key(chatId, messageId, recipientId)).put(_db, {
+    await _store.record(_key(chatId, messageId, recipientId)).put(client ?? _db, {
       'chatId': chatId,
       'messageId': messageId,
       'recipientId': recipientId,

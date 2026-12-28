@@ -1,7 +1,6 @@
 import 'dart:convert';
 
 import '../clock.dart';
-import '../fakes/fake_data_channel.dart';
 import '../models/chat_record.dart';
 import '../models/confirm_message.dart';
 import '../models/delete_message.dart';
@@ -35,19 +34,16 @@ class IncomingMessageHandler {
     required this.chats,
     required this.selfCoreId,
     required this.clock,
-    Map<String, FakeDataChannel>? channels,
     this.sender,
     ReceiptStore? receipts,
     OutboxStore? outbox,
-  })  : channels = channels ?? {},
-        receipts = receipts ?? ReceiptStore(messages.db),
+  })  : receipts = receipts ?? ReceiptStore(messages.db),
         outbox = outbox ?? OutboxStore(messages.db);
 
   final MessageStore messages;
   final ChatDirectory chats;
   final String selfCoreId;
   final Clock clock;
-  final Map<String, FakeDataChannel> channels;
   final DataSender? sender;
   final ReceiptStore receipts;
   final OutboxStore outbox;
@@ -98,45 +94,78 @@ class IncomingMessageHandler {
     }
     final isGroupChat = newRemoteCoreIds.length > 1;
 
-    switch (wrapped.dataChannelMessagetype) {
-      case MessageType.message:
-        final confirmation = await saveReceivedMessage(
-          receivedMessageJson: wrapped.message,
-          chatId: wrapped.chatId,
-          coreId: remoteCoreId,
-          isGroupChat: isGroupChat,
-          remoteCoreIds: remoteCoreIds,
-          chatName: wrapped.chatName,
-        );
-        final confirmJson = await _sendConfirm(
-          messageId: confirmation.messageId,
-          status: confirmation.status,
-          remoteCoreId: remoteCoreId,
-          chatId: wrapped.chatId,
-          remoteCoreIds: remoteCoreIds,
-        );
-        return IncomingResult(confirmJson: confirmJson);
-      case MessageType.delete:
-        await deleteReceivedMessage(
-          receivedDeleteJson: wrapped.message,
-          chatId: wrapped.chatId,
-          remoteCoreId: remoteCoreId,
-        );
-        return IncomingResult();
-      case MessageType.update:
-        await updateReceivedMessage(
-          receivedUpdateJson: wrapped.message,
-          chatId: wrapped.chatId,
-          remoteCoreId: remoteCoreId,
-        );
-        return IncomingResult();
-      case MessageType.confirm:
-        await confirmReceivedMessage(
-          receivedconfirmJson: wrapped.message,
-          chatId: wrapped.chatId,
-          remoteCoreId: remoteCoreId,
-        );
-        return IncomingResult();
+    try {
+      switch (wrapped.dataChannelMessagetype) {
+        case MessageType.message:
+          final confirmation = await saveReceivedMessage(
+            receivedMessageJson: wrapped.message,
+            chatId: wrapped.chatId,
+            coreId: remoteCoreId,
+            isGroupChat: isGroupChat,
+            remoteCoreIds: remoteCoreIds,
+            chatName: wrapped.chatName,
+          );
+          final confirmJson = await _sendConfirm(
+            messageId: confirmation.messageId,
+            status: confirmation.status,
+            remoteCoreId: remoteCoreId,
+            chatId: wrapped.chatId,
+            remoteCoreIds: remoteCoreIds,
+            kind: 'message',
+            operationId: confirmation.messageId,
+          );
+          return IncomingResult(confirmJson: confirmJson);
+        case MessageType.delete:
+          final deleted = await deleteReceivedMessage(
+            receivedDeleteJson: wrapped.message,
+            chatId: wrapped.chatId,
+            remoteCoreId: remoteCoreId,
+          );
+          String? lastConfirm;
+          for (final id in deleted) {
+            lastConfirm = await _sendConfirm(
+              messageId: id,
+              status: ConfirmMessageStatus.delivered,
+              remoteCoreId: remoteCoreId,
+              chatId: wrapped.chatId,
+              remoteCoreIds: remoteCoreIds,
+              kind: 'delete',
+              operationId: id,
+            );
+          }
+          return IncomingResult(confirmJson: lastConfirm);
+        case MessageType.update:
+          final updatedId = await updateReceivedMessage(
+            receivedUpdateJson: wrapped.message,
+            chatId: wrapped.chatId,
+            remoteCoreId: remoteCoreId,
+          );
+          if (updatedId == null) {
+            return IncomingResult(
+              dropped: true,
+              dropReason: 'bad inner update',
+            );
+          }
+          final confirmJson = await _sendConfirm(
+            messageId: updatedId,
+            status: ConfirmMessageStatus.delivered,
+            remoteCoreId: remoteCoreId,
+            chatId: wrapped.chatId,
+            remoteCoreIds: remoteCoreIds,
+            kind: 'reaction',
+            operationId: updatedId,
+          );
+          return IncomingResult(confirmJson: confirmJson);
+        case MessageType.confirm:
+          await confirmReceivedMessage(
+            receivedconfirmJson: wrapped.message,
+            chatId: wrapped.chatId,
+            remoteCoreId: remoteCoreId,
+          );
+          return IncomingResult();
+      }
+    } catch (_) {
+      return IncomingResult(dropped: true, dropReason: 'bad inner payload');
     }
   }
 
@@ -190,26 +219,26 @@ class IncomingMessageHandler {
     required String chatName,
     required List<String> remoteCoreIds,
   }) async {
-    MessageModel receivedMessage = messageFromJson(receivedMessageJson);
-    MessageModel? currentMsg = await messages.getMessageById(
-      messageId: receivedMessage.messageId,
-      chatId: chatId,
-    );
+    final receivedMessage = messageFromJson(receivedMessageJson);
 
-    bool isNewMessage = (currentMsg == null);
-
-    if (isNewMessage) {
-      await messages.createMessage(
-        message: receivedMessage.copyWith(
-          isFromMe: false,
-          status: receivedMessage.status.deliveredStatus(),
-          senderAvatar: coreId,
-        ),
+    await messages.transaction((txn) async {
+      final currentMsg = await messages.getMessageByIdOn(
+        client: txn,
+        messageId: receivedMessage.messageId,
         chatId: chatId,
       );
-    }
-    // A second copy of the same message id is ignored so a retry cannot
-    // rewrite a local message or flip isFromMe.
+      if (currentMsg == null) {
+        await messages.createMessage(
+          message: receivedMessage.copyWith(
+            isFromMe: false,
+            status: receivedMessage.status.deliveredStatus(),
+            senderAvatar: coreId,
+          ),
+          chatId: chatId,
+          client: txn,
+        );
+      }
+    });
 
     await updateChatRepo(
       receivedMessage: receivedMessage,
@@ -249,17 +278,19 @@ class IncomingMessageHandler {
     return wrapped.remoteCoreIds.contains(remoteCoreId);
   }
 
-  Future<void> deleteReceivedMessage({
+  Future<List<String>> deleteReceivedMessage({
     required Map<String, dynamic> receivedDeleteJson,
     required String chatId,
     required String remoteCoreId,
   }) async {
-    DeleteMessageModel deleteMessage =
-        DeleteMessageModel.fromJson(receivedDeleteJson);
+    final deleteMessage = DeleteMessageModel.fromJson(receivedDeleteJson);
     final allowed = <String>[];
+    final confirmIds = <String>[];
     for (final id in deleteMessage.messageIds) {
       final stored = await messages.getMessageById(messageId: id, chatId: chatId);
       if (stored == null) {
+        // Already gone. Receiving the delete twice still confirms.
+        confirmIds.add(id);
         continue;
       }
       // Outgoing messages store an empty senderAvatar, so ownership is
@@ -268,41 +299,49 @@ class IncomingMessageHandler {
           stored.isFromMe == false && stored.senderAvatar == remoteCoreId;
       if (peerOwnsIt) {
         allowed.add(id);
+        confirmIds.add(id);
       }
     }
-    if (allowed.isEmpty) {
-      return;
+    if (allowed.isNotEmpty) {
+      await messages.deleteMessages(
+        messageIds: allowed,
+        chatId: chatId,
+      );
     }
-    await messages.deleteMessages(
-      messageIds: allowed,
-      chatId: chatId,
-    );
+    return confirmIds;
   }
 
-  Future<void> updateReceivedMessage({
+  Future<String?> updateReceivedMessage({
     required Map<String, dynamic> receivedUpdateJson,
     required String chatId,
     required String remoteCoreId,
   }) async {
     final updateMessage = UpdateMessageModel.fromJson(receivedUpdateJson);
 
-    final MessageModel? currentMessage = await messages.getMessageById(
-      messageId: updateMessage.message.messageId,
-      chatId: chatId,
-    );
+    return messages.transaction((txn) async {
+      final currentMessage = await messages.getMessageByIdOn(
+        client: txn,
+        messageId: updateMessage.message.messageId,
+        chatId: chatId,
+      );
+      if (currentMessage == null) {
+        return updateMessage.message.messageId;
+      }
 
-    if (currentMessage != null) {
-      // The peer sends its full map. Keep local users, then apply this peer's
-      // add or remove so a local reaction is not wiped and an un-react sticks.
+      // A peer may only add or remove its own id. Other users stay as stored.
       final merged = Map<String, ReactionModel>.from(currentMessage.reactions);
-      final keys = {...merged.keys, ...updateMessage.message.reactions.keys};
+      final keys = {
+        ...merged.keys,
+        ...updateMessage.message.reactions.keys,
+      };
       for (final key in keys) {
         final localUsers = merged[key]?.users ?? const <String>[];
         final incomingUsers =
             updateMessage.message.reactions[key]?.users ?? const <String>[];
+        final peerHas = incomingUsers.contains(remoteCoreId);
         final users = <String>{
           ...localUsers.where((id) => id != remoteCoreId),
-          ...incomingUsers,
+          if (peerHas) remoteCoreId,
         }.toList();
         if (users.isEmpty) {
           merged.remove(key);
@@ -315,12 +354,12 @@ class IncomingMessageHandler {
       }
 
       await messages.updateMessage(
-        message: currentMessage.copyWith(
-          reactions: merged,
-        ),
+        message: currentMessage.copyWith(reactions: merged),
         chatId: chatId,
+        client: txn,
       );
-    }
+      return currentMessage.messageId;
+    });
   }
 
   Future<void> confirmReceivedMessage({
@@ -328,29 +367,33 @@ class IncomingMessageHandler {
     required String chatId,
     required String remoteCoreId,
   }) async {
-    ConfirmMessageModel confirmMessage =
-        ConfirmMessageModel.fromJson(receivedconfirmJson);
-
+    final confirmMessage = ConfirmMessageModel.fromJson(receivedconfirmJson);
     final String messageId = confirmMessage.messageId;
-    if (confirmMessage.status == ConfirmMessageStatus.delivered) {
-      MessageModel? currentMessage = await messages.getMessageById(
-        messageId: messageId,
-        chatId: chatId,
-      );
+    final kindName = confirmMessage.kind ?? 'message';
+    final kind = OutboxKind.values.firstWhere(
+      (value) => value.name == kindName,
+      orElse: () => OutboxKind.message,
+    );
 
+    if (confirmMessage.status == ConfirmMessageStatus.delivered) {
       await outbox.remove(
         chatId: chatId,
         messageId: messageId,
         recipientId: remoteCoreId,
+        kind: kind,
+      );
+
+      if (kind != OutboxKind.message) {
+        return;
+      }
+
+      final currentMessage = await messages.getMessageById(
+        messageId: messageId,
+        chatId: chatId,
       );
 
       if (currentMessage != null) {
         await receipts.markDelivered(
-          chatId: chatId,
-          messageId: messageId,
-          recipientId: remoteCoreId,
-        );
-        await outbox.remove(
           chatId: chatId,
           messageId: messageId,
           recipientId: remoteCoreId,
@@ -363,8 +406,7 @@ class IncomingMessageHandler {
           chatId: chatId,
           messageId: messageId,
         );
-        final allConfirmed =
-            needed.isNotEmpty && needed.every(got.contains);
+        final allConfirmed = needed.isNotEmpty && needed.every(got.contains);
         if (allConfirmed && currentMessage.status != MessageStatus.read) {
           await messages.updateMessage(
             message: currentMessage.copyWith(status: MessageStatus.delivered),
@@ -404,7 +446,6 @@ class IncomingMessageHandler {
   }) async {
     ChatRecord? chatmodel = await chats.getChat(chatId);
     await messages.getUnReadMessagesCount(chatId);
-    final isGroupChat = remoteCoreIds.length > 2;
 
     if (chatmodel != null) {
       chatmodel = chatmodel.copyWith(
@@ -412,11 +453,7 @@ class IncomingMessageHandler {
             ? receivedMessage.text
             : receivedMessage.type.name,
         timestamp: receivedMessage.timestamp.toLocal(),
-        isGroupChat: isGroupChat,
-        name: isGroupChat ? chatName : chatmodel.name,
-        participants: remoteCoreIds
-            .map((e) => ChatParticipant(coreId: e, chatId: chatId))
-            .toList(),
+        name: chatmodel.isGroupChat ? chatName : chatmodel.name,
       );
       await chats.updateChat(chatmodel);
     }
@@ -428,10 +465,14 @@ class IncomingMessageHandler {
     required String remoteCoreId,
     required String chatId,
     required List<String> remoteCoreIds,
+    required String kind,
+    required String operationId,
   }) async {
     final confirmMessageJson = ConfirmMessageModel(
       messageId: messageId,
       status: status,
+      kind: kind,
+      operationId: operationId,
     ).toJson();
     final wrapped = WrappedMessageModel(
       message: confirmMessageJson,
@@ -441,24 +482,63 @@ class IncomingMessageHandler {
       remoteCoreIds: remoteCoreIds,
     );
     final encoded = jsonEncode(wrapped.toJson());
-    _send(remoteCoreId, encoded);
+    await _send(remoteCoreId, encoded);
     return encoded;
   }
 
-  void _send(String remoteCoreId, String encoded) {
+  Future<void> _send(String remoteCoreId, String encoded) async {
     final appSender = sender;
-    if (appSender != null) {
-      appSender.send(remoteCoreId: remoteCoreId, payload: encoded);
-      return;
-    }
-    final channel = channels[remoteCoreId];
-    if (channel == null) {
+    if (appSender == null) {
       return;
     }
     try {
-      channel.send(encoded);
+      await appSender.send(remoteCoreId: remoteCoreId, payload: encoded);
     } on StateError {
       // Missing channel: leave the message sending / keep the outbox row.
+    }
+  }
+
+  Future<void> sendLocalMessage({
+    required MessageModel message,
+    required String chatId,
+    required List<String> remoteCoreIds,
+    required String chatName,
+  }) async {
+    final stored = message.copyWith(status: MessageStatus.sending);
+    final wrapped = WrappedMessageModel(
+      dataChannelMessagetype: MessageType.message,
+      chatName: chatName,
+      remoteCoreIds: remoteCoreIds,
+      chatId: chatId,
+      message: stored.toJson(),
+    );
+    await messages.transaction((txn) async {
+      await messages.createMessage(
+        message: stored,
+        chatId: chatId,
+        client: txn,
+      );
+      for (final remoteId in remoteCoreIds) {
+        if (remoteId == selfCoreId || remoteId.isEmpty) {
+          continue;
+        }
+        await outbox.put(
+          OutboxRow(
+            chatId: chatId,
+            messageId: stored.messageId,
+            recipientId: remoteId,
+            kind: OutboxKind.message,
+            payload: wrapped.toJson(),
+          ),
+          client: txn,
+        );
+      }
+    });
+    final encoded = jsonEncode(wrapped.toJson());
+    for (final remoteId in remoteCoreIds) {
+      if (remoteId != selfCoreId && remoteId.isNotEmpty) {
+        await _send(remoteId, encoded);
+      }
     }
   }
 
@@ -469,7 +549,6 @@ class IncomingMessageHandler {
     required List<String> remoteCoreIds,
     required String chatName,
   }) async {
-    await messages.deleteMessages(messageIds: messageIds, chatId: chatId);
     final wrapped = WrappedMessageModel(
       dataChannelMessagetype: MessageType.delete,
       chatName: chatName,
@@ -477,9 +556,16 @@ class IncomingMessageHandler {
       chatId: chatId,
       message: DeleteMessageModel(messageIds: messageIds).toJson(),
     );
-    final encoded = jsonEncode(wrapped.toJson());
-    for (final remoteId in remoteCoreIds) {
-      if (remoteId != selfCoreId) {
+    await messages.transaction((txn) async {
+      await messages.deleteMessages(
+        messageIds: messageIds,
+        chatId: chatId,
+        client: txn,
+      );
+      for (final remoteId in remoteCoreIds) {
+        if (remoteId == selfCoreId) {
+          continue;
+        }
         for (final messageId in messageIds) {
           await outbox.put(
             OutboxRow(
@@ -489,9 +575,15 @@ class IncomingMessageHandler {
               kind: OutboxKind.delete,
               payload: wrapped.toJson(),
             ),
+            client: txn,
           );
         }
-        _send(remoteId, encoded);
+      }
+    });
+    final encoded = jsonEncode(wrapped.toJson());
+    for (final remoteId in remoteCoreIds) {
+      if (remoteId != selfCoreId) {
+        await _send(remoteId, encoded);
       }
     }
   }
@@ -522,7 +614,6 @@ class IncomingMessageHandler {
         emoji: reaction,
       },
     );
-    await messages.updateMessage(message: updatedMessage, chatId: chatId);
     final wrapped = WrappedMessageModel(
       dataChannelMessagetype: MessageType.update,
       chatName: chatName,
@@ -530,20 +621,39 @@ class IncomingMessageHandler {
       chatId: chatId,
       message: UpdateMessageModel(message: updatedMessage).toJson(),
     );
+    await messages.transaction((txn) async {
+      await messages.updateMessage(
+        message: updatedMessage,
+        chatId: chatId,
+        client: txn,
+      );
+      for (final remoteId in remoteCoreIds) {
+        if (remoteId != selfCoreId) {
+          await outbox.put(
+            OutboxRow(
+              chatId: chatId,
+              messageId: message.messageId,
+              recipientId: remoteId,
+              kind: OutboxKind.reaction,
+              payload: wrapped.toJson(),
+            ),
+            client: txn,
+          );
+        }
+      }
+    });
     final encoded = jsonEncode(wrapped.toJson());
     for (final remoteId in remoteCoreIds) {
       if (remoteId != selfCoreId) {
-        await outbox.put(
-          OutboxRow(
-            chatId: chatId,
-            messageId: message.messageId,
-            recipientId: remoteId,
-            kind: OutboxKind.reaction,
-            payload: wrapped.toJson(),
-          ),
-        );
-        _send(remoteId, encoded);
+        await _send(remoteId, encoded);
       }
+    }
+  }
+
+  Future<void> resendPendingForRecipient(String recipientId) async {
+    final rows = await outbox.pendingForRecipient(recipientId);
+    for (final row in rows) {
+      await _send(recipientId, jsonEncode(row.payload));
     }
   }
 

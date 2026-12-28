@@ -1,4 +1,4 @@
-import '../clock.dart';
+import 'package:messaging_core/messaging_core.dart';
 
 class FakeClock implements Clock {
   FakeClock(this._now);

@@ -1,7 +1,5 @@
 import 'dart:async';
 
-import '../fakes/fake_p2p_node.dart';
-
 /// Request tracking with a Completer. begin() must run before send so a
 /// fast response is not dropped. Finished ids are removed.
 class RequestTracker {
@@ -20,12 +18,7 @@ class RequestTracker {
   }
 
   void onResponseId(String id, {required bool succeeded}) {
-    onResponse(FakeP2pResponse(id: id, error: succeeded ? null : 'error'));
-  }
-
-  void onResponse(FakeP2pResponse event) {
-    final succeeded = event.error == null;
-    final pending = _pending[event.id];
+    final pending = _pending[id];
     if (pending != null) {
       if (!pending.isCompleted) {
         pending.complete(succeeded);
@@ -33,7 +26,7 @@ class RequestTracker {
       return;
     }
     // Response arrived after send and before trackRequest. Keep it.
-    _early[event.id] = succeeded;
+    _early[id] = succeeded;
   }
 
   Future<bool> trackRequest(String id) async {

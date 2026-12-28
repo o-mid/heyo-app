@@ -1,4 +1,4 @@
-import '../fakes/fake_data_channel.dart';
+import '../ports/channel_ready.dart';
 
 /// Live sendSDP currently passes remoteCoreId as the peer id.
 /// Use the peer id when the connection already has one.
@@ -24,7 +24,7 @@ List<String> recipientsForSend(List<String> remoteCoreIds, String selfCoreId) {
 /// Wait until the data channel is open. The live sync path waits 5 seconds
 /// even when the channel is already up, and sends anyway when it is not.
 Future<bool> waitForOpenChannel(
-  FakeDataChannel channel, {
+  ChannelReady channel, {
   required Duration timeout,
   Duration pollInterval = const Duration(milliseconds: 50),
   Future<void> Function(Duration duration)? delay,
@@ -32,10 +32,10 @@ Future<bool> waitForOpenChannel(
   final wait = delay ?? Future.delayed;
   final deadline = DateTime.now().add(timeout);
   while (DateTime.now().isBefore(deadline)) {
-    if (channel.hasChannel) {
+    if (channel.isOpen) {
       return true;
     }
     await wait(pollInterval);
   }
-  return channel.hasChannel;
+  return channel.isOpen;
 }

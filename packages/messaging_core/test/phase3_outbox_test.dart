@@ -24,7 +24,7 @@ void main() {
       chats: chats,
       selfCoreId: selfId,
       clock: FakeClock(DateTime.utc(2024, 6, 1)),
-      channels: {peerId: channel},
+      sender: ChannelSender({peerId: channel}),
     );
     await chats.addChat(
       ChatRecord(
@@ -73,6 +73,8 @@ void main() {
         message: ConfirmMessageModel(
           messageId: 'd1',
           status: ConfirmMessageStatus.delivered,
+          kind: 'delete',
+          operationId: 'd1',
         ).toJson(),
       ),
     );
@@ -111,6 +113,8 @@ void main() {
         message: ConfirmMessageModel(
           messageId: 'r1',
           status: ConfirmMessageStatus.delivered,
+          kind: 'reaction',
+          operationId: 'r1',
         ).toJson(),
       ),
     );

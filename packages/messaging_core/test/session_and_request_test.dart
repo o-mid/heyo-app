@@ -1,6 +1,9 @@
 import 'package:messaging_core/messaging_core.dart';
 import 'package:test/test.dart';
 
+import 'fake_clock.dart';
+import 'fake_data_channel.dart';
+
 void main() {
   test('only the larger core id starts an offer', () {
     final clock = FakeClock(DateTime.utc(2024, 1, 1));
@@ -58,7 +61,7 @@ void main() {
     );
 
     tracker.begin('req-1');
-    tracker.onResponse(FakeP2pResponse(id: 'req-1'));
+    tracker.onResponseId('req-1', succeeded: true);
     expect(await tracker.trackRequest('req-1'), isTrue);
   });
 
@@ -69,7 +72,7 @@ void main() {
 
     tracker.begin('req-2');
     final pending = tracker.trackRequest('req-2');
-    tracker.onResponse(FakeP2pResponse(id: 'req-2'));
+    tracker.onResponseId('req-2', succeeded: true);
     expect(await pending, isTrue);
   });
 
@@ -88,7 +91,7 @@ void main() {
     );
     tracker.begin('req-3');
     final pending = tracker.trackRequest('req-3');
-    tracker.onResponse(FakeP2pResponse(id: 'req-3'));
+    tracker.onResponseId('req-3', succeeded: true);
     await pending;
     expect(tracker.isTracking('req-3'), isFalse);
   });

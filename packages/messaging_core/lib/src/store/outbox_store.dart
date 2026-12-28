@@ -42,10 +42,16 @@ class OutboxStore {
   final Database _db;
   final _store = stringMapStoreFactory.store('outbox');
 
-  Future<void> put(OutboxRow row) async {
-    await _db.transaction((txn) async {
-      await _store.record(row.key).put(txn, row.toJson());
-    });
+  Future<void> put(OutboxRow row, {DatabaseClient? client}) async {
+    Future<void> write(DatabaseClient c) async {
+      await _store.record(row.key).put(c, row.toJson());
+    }
+
+    if (client != null) {
+      await write(client);
+      return;
+    }
+    await _db.transaction(write);
   }
 
   Future<List<OutboxRow>> pendingForChat(String chatId) async {
@@ -56,13 +62,22 @@ class OutboxStore {
     return records.map((r) => OutboxRow.fromJson(r.value)).toList();
   }
 
+  Future<List<OutboxRow>> pendingForRecipient(String recipientId) async {
+    final records = await _store.find(
+      _db,
+      finder: Finder(filter: Filter.equals('recipientId', recipientId)),
+    );
+    return records.map((r) => OutboxRow.fromJson(r.value)).toList();
+  }
+
   Future<void> remove({
     required String chatId,
     required String messageId,
     required String recipientId,
     OutboxKind? kind,
+    DatabaseClient? client,
   }) async {
-    await _db.transaction((txn) async {
+    Future<void> write(DatabaseClient c) async {
       final filters = <Filter>[
         Filter.equals('chatId', chatId),
         Filter.equals('messageId', messageId),
@@ -72,9 +87,15 @@ class OutboxStore {
         filters.add(Filter.equals('kind', kind.name));
       }
       await _store.delete(
-        txn,
+        c,
         finder: Finder(filter: Filter.and(filters)),
       );
-    });
+    }
+
+    if (client != null) {
+      await write(client);
+      return;
+    }
+    await _db.transaction(write);
   }
 }
