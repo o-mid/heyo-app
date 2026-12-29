@@ -8,6 +8,7 @@ import 'package:heyo/app/modules/shared/utils/constants/colors.dart';
 import 'package:heyo/app/modules/shared/utils/constants/textStyles.dart';
 import 'package:heyo/app/modules/shared/widgets/gallery_preview_button_widget.dart';
 import 'package:heyo/generated/assets.gen.dart';
+import 'package:heyo/app/modules/shared/utils/app_log.dart';
 
 typedef EntitySaveCallback = FutureOr<dynamic> Function(
   // CameraPickerViewType viewType,
@@ -39,7 +40,7 @@ Future<void> openCameraForSendingMediaMessage(
     ////);
   } catch (e) {
     if (kDebugMode) {
-      print(e);
+      AppLog.write('open-camera-error', {'errorType': e.runtimeType.toString()});
     }
   }
 }

@@ -1,35 +1,12 @@
 import 'package:flutter_webrtc/flutter_webrtc.dart';
+import 'package:heyo/app/modules/shared/utils/ice_servers.dart';
 
 class WebRTCCallConnectionManager {
   WebRTCCallConnectionManager();
 
   static String sdpSemantics = 'unified-plan';
 
-  static const Map<String, dynamic> iceServers = {
-    'iceServers': [
-      {'url': 'stun:stun.l.google.com:19302'},
-      {
-        "url": 'turn:turn-ca.ting.tube',
-        "username": 'turn-server-ca',
-        "credential": 'OIUACOasiCBSucoiasu878',
-      },
-      {
-        "url": 'turn:turn-sg.ting.tube',
-        "username": 'turn-server-sg',
-        "credential": 'KIuybckIUASvycv78aSC',
-      },
-      {
-        "url": 'turn:turn-gr.ting.tube',
-        "username": 'turn-server-gr',
-        "credential": 'AUISBCoa8&VSC*ASBUIc',
-      },
-      {
-        "url": 'turn:turn-ir.ting.tube',
-        "username": 'turn-server-ir',
-        "credential": 'Sckjas86AVicubao9s8c7',
-      }
-    ]
-  };
+  static Map<String, dynamic> get iceServers => IceServers.config();
 
   static const Map<String, dynamic> config = {
     'mandatory': {},

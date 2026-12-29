@@ -6,6 +6,7 @@ import 'package:heyo/app/modules/connection/data/libp2p_connection_contractor.da
 import 'package:heyo/app/modules/connection/domain/connection_models.dart';
 import 'package:heyo/app/modules/messages/connection/models/models.dart';
 import 'package:heyo/app/modules/messages/connection/web_rtc_connection_manager.dart';
+import 'package:heyo/app/modules/shared/utils/app_log.dart';
 
 const MEDIA_TYPE = 'data';
 
@@ -15,7 +16,7 @@ const DATA = 'data';
 const candidate = 'candidate';
 const offer = 'offer';
 const answer = 'answer';
-//const initiate = 'initiate';
+const initiate = 'initiate';
 const DATA_DESCRIPTION = 'description';
 const CONNECTION_ID = 'connection_id';
 
@@ -61,11 +62,16 @@ class SingleWebRTCConnection {
   }
 
   Future<bool> startSession(RTCSession rtcSession) async {
-    print("startSession");
+    if (rtcSession.offerStarted) {
+      AppLog.write('rtc-offer-already-started', {'connectionId': rtcSession.connectionId});
+      return true;
+    }
+    rtcSession.offerStarted = true;
+    AppLog.write('rtc-start-session');
     await rtcSession.createDataChannel();
     RTCSessionDescription rtcSessionDescription =
         await webRTCConnectionManager.setupUpOffer(rtcSession.pc!, MEDIA_TYPE);
-    print("onMessage send");
+    AppLog.write('rtc-offer-sent');
 
     return await _send(
       offer,
@@ -79,17 +85,22 @@ class SingleWebRTCConnection {
     );
   }
 
-  /*Future<bool> initiateSession(RTCSession rtcSession) async {
-    return await _send(initiate, {}, rtcSession.remotePeer.remoteCoreId,
-        rtcSession.remotePeer.remotePeerId, rtcSession.connectionId);
-  }*/
+  Future<bool> initiateSession(RTCSession rtcSession) async {
+    return await _send(
+      initiate,
+      {},
+      rtcSession.remotePeer.remoteCoreId,
+      rtcSession.remotePeer.remotePeerId,
+      rtcSession.connectionId,
+    );
+  }
 
   Future<void> onOfferReceived(RTCSession rtcSession, Map<String, dynamic> description) async {
     await rtcSession.pc!.setRemoteDescription(
         RTCSessionDescription(description['sdp'] as String?, description['type'] as String?));
     RTCSessionDescription sessionDescription =
         await webRTCConnectionManager.setupAnswer(rtcSession.pc!, MEDIA_TYPE);
-    print("onMessage onOfferReceived Send");
+    AppLog.write('rtc-answer-sent');
 
     _send(
       answer,
@@ -103,7 +114,7 @@ class SingleWebRTCConnection {
   }
 
   Future<void> onAnswerReceived(RTCSession rtcSession, Map<String, dynamic> description) async {
-    print("onMessage onAnswerReceived  : ${rtcSession.pc?.signalingState}");
+    AppLog.write('rtc-answer-received', {'signalingState': rtcSession.pc?.signalingState?.name});
 
     await rtcSession.pc!.setRemoteDescription(
       RTCSessionDescription(
@@ -136,17 +147,17 @@ class SingleWebRTCConnection {
     String? remotePeerId,
     connectionId,
   ) async {
-    print("onMessage send $remotePeerId : $remoteCoreId : $connectionId : $eventType  : $data ");
+    AppLog.write('rtc-signal-send', {'remoteCoreId': remoteCoreId, 'connectionId': connectionId, 'type': eventType});
     var request = {};
     request["type"] = eventType;
     request["data"] = data;
     request["command"] = COMMAND;
     request[CONNECTION_ID] = connectionId;
 
-    print("P2PCommunicator: sendingSDP $remoteCoreId : $eventType");
+    AppLog.write('rtc-signal-sending', {'remoteCoreId': remoteCoreId, 'type': eventType});
     bool requestSucceeded = await connectionContractor.sendMessage(_encoder.convert(request),
         RemotePeerData(remoteCoreId: remoteCoreId, remotePeerId: remotePeerId));
-    print("P2PCommunicator: sendingSDP $remoteCoreId : $eventType : $requestSucceeded");
+    AppLog.write('rtc-signal-result', {'remoteCoreId': remoteCoreId, 'type': eventType, 'ok': requestSucceeded});
 
     return requestSucceeded;
   }

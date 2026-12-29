@@ -40,4 +40,12 @@ class MessageRepositoryImpl implements MessageRepository {
       {required String lastReadmessageId, required String chatId}) async {
     await messagesRepo.markMessagesAsRead(lastReadmessageId: lastReadmessageId, chatId: chatId);
   }
+
+  @override
+  Future<MessageModel?> updateMessage({
+    required MessageModel message,
+    required String chatId,
+  }) {
+    return messagesRepo.updateMessage(message: message, chatId: chatId);
+  }
 }

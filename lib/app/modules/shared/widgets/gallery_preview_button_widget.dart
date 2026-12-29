@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:heyo/generated/assets.gen.dart';
+import 'package:heyo/app/modules/shared/utils/app_log.dart';
 
 class GalleryPreviewButtonWidget extends StatelessWidget {
   const GalleryPreviewButtonWidget({
@@ -15,7 +16,7 @@ class GalleryPreviewButtonWidget extends StatelessWidget {
         shape: const CircleBorder(),
         onPressed: () {
           if (kDebugMode) {
-            print('additionalPreviewButtonWidget');
+            AppLog.write('gallery-preview-tap');
           }
         },
         child: Assets.svg.multipleSelectIcon.svg());

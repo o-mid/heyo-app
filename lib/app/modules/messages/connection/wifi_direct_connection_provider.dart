@@ -1,9 +1,10 @@
 import 'package:heyo/app/routes/app_pages.dart';
 import 'package:heyo_wifi_direct/heyo_wifi_direct.dart';
+import 'package:heyo/app/modules/shared/utils/app_log.dart';
 
 class WifiDirectConnectionProvider {
   void handleWifiDirectEvents(WifiDirectEvent event, String remoteId) {
-    /*  print('WifiDirectConnectionController(remoteId $remoteId): WifiDirect event: ${event.type}');
+    /*  AppLog.write('wifi-direct-event', {'type': event.type});
     switch (event.type) {
       case EventType.linkedPeer:
         remoteId = (event.message as Peer).coreID;

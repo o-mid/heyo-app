@@ -1,26 +1,29 @@
 import 'dart:convert';
 
-import 'package:get/get.dart';
-import 'package:heyo/app/modules/messages/connection/models/models.dart';
 import 'package:heyo/app/modules/messages/data/models/messages/delete_message_model.dart';
-import 'package:heyo/app/modules/messages/data/repo/messages_repo.dart';
 import 'package:heyo/app/modules/messages/connection/connection_repo.dart';
 import 'package:heyo/app/modules/messages/connection/models/data_channel_message_model.dart';
+import 'package:heyo/app/modules/shared/data/providers/database/app_database.dart';
+import 'package:heyo/app/modules/shared/data/repository/account/account_repository.dart';
+import 'package:messaging_core/messaging_core.dart' as core;
 
 import '../message_processor.dart';
 import '../models/messages/message_model.dart';
-import '../provider/messages_provider.dart';
 import '../repo/messages_abstract_repo.dart';
 
 class DeleteMessageUseCase {
   final MessagesAbstractRepo messagesRepo;
   final ConnectionRepository connectionRepository;
   final MessageProcessor processor;
+  final AppDatabaseProvider appDatabaseProvider;
+  final AccountRepository accountInfo;
 
   DeleteMessageUseCase({
     required this.messagesRepo,
     required this.connectionRepository,
     required this.processor,
+    required this.appDatabaseProvider,
+    required this.accountInfo,
   });
 
   Future<void> execute({
@@ -68,8 +71,6 @@ class DeleteMessageUseCase {
 
     final deleteMessagesJson = DeleteMessageModel(messageIds: messageIds).toJson();
 
-    await messagesRepo.deleteMessages(messageIds: messageIds, chatId: chatId);
-
     final processedMessage = await processor.getMessageDetails(
       channelMessageType: ChannelMessageType.delete(
         message: deleteMessagesJson,
@@ -78,6 +79,36 @@ class DeleteMessageUseCase {
         chatName: chatName,
       ),
     );
+
+    final db = await appDatabaseProvider.database;
+    final store = core.MessageStore(db);
+    final outbox = core.OutboxStore(db);
+    await store.transaction((txn) async {
+      await store.deleteMessages(
+        messageIds: messageIds,
+        chatId: chatId,
+        client: txn,
+      );
+      final selfId = await accountInfo.getUserAddress() ?? '';
+      for (final remoteId in remoteCoreIds) {
+        if (remoteId.isEmpty || remoteId == selfId) {
+          continue;
+        }
+        for (final messageId in messageIds) {
+          await outbox.put(
+            core.OutboxRow(
+              chatId: chatId,
+              messageId: messageId,
+              recipientId: remoteId,
+              kind: core.OutboxKind.delete,
+              payload: Map<String, dynamic>.from(processedMessage.messageJson),
+              operationId: messageId,
+            ),
+            client: txn,
+          );
+        }
+      }
+    });
 
     await connectionRepository.sendTextMessage(
       messageConnectionType: messageConnectionType,

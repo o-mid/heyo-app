@@ -1,8 +1,8 @@
 import 'package:connectivity_plus/connectivity_plus.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter_p2p_communicator/model/req_res_model.dart';
 import 'package:heyo/app/modules/p2p_node/p2p_node.dart';
 import 'package:heyo/app/modules/p2p_node/p2p_state.dart';
+import 'package:heyo/app/modules/shared/utils/app_log.dart';
 
 class P2PNodeController {
   P2PNodeController({required this.p2pNode, required this.p2pState});
@@ -34,24 +34,24 @@ class P2PNodeController {
     if (connectionStatus == ConnectivityResult.none) {
       p2pState.reset();
       await _stopP2PNode();
-      debugPrint('Device not connected to any network');
+      AppLog.write('p2p-offline');
     } else {
       if (_latestConnectivityStatus != null) {
         await _stopP2PNode();
       }
       _setUpP2PNode();
-      debugPrint('New networkStatus: $connectionStatus');
+      AppLog.write('p2p-network', {'status': connectionStatus.name});
       _latestConnectivityStatus = connectionStatus;
     }
   }
 
   Future<void> _stopP2PNode() async {
-    debugPrint('p2p stopNode');
+    AppLog.write('p2p-stop');
     await p2pNode.stop();
   }
 
   void _setUpP2PNode() {
-    debugPrint('p2p startNode');
+    AppLog.write('p2p-start');
     p2pNode.restart(onNewRequestReceived!);
   }
 }

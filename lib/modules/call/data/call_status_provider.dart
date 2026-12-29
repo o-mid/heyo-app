@@ -2,6 +2,7 @@ import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:heyo/modules/call/data/rtc/models.dart';
 import 'package:heyo/modules/call/data/rtc/session/call_rtc_session.dart';
 import 'package:heyo/modules/call/data/signaling/call_signaling.dart';
+import 'package:heyo/app/modules/shared/utils/app_log.dart';
 
 enum CurrentCallStatus {
   inComingCall,
@@ -124,9 +125,7 @@ class CallStatusProvider {
     callStatus = CurrentCallStatus.inCall;
 
     for (final element in incomingCalls!.remotePeers) {
-      print(
-        'accept ${element.remotePeer.remoteCoreId} ${element.isAudioCall}',
-      );
+      AppLog.write('call-accept-peer', {'remoteCoreId': element.remotePeer.remoteCoreId, 'isAudioCall': element.isAudioCall});
 
       /*    unawaited(singleCallWebRTCBuilder.startSession(
           ,),);*/

@@ -12,6 +12,7 @@ import 'package:heyo/app/modules/shared/widgets/user_preview_widget.dart';
 import 'package:heyo/modules/features/call_history/domain/call_history_repo.dart';
 import 'package:heyo/modules/features/contact/usecase/delete_contact_use_case.dart';
 import 'package:heyo/modules/features/contact/usecase/get_contact_by_id_use_case.dart';
+import 'package:heyo/app/modules/shared/utils/app_log.dart';
 
 class UserPreviewController extends GetxController {
   UserPreviewController({
@@ -39,7 +40,7 @@ class UserPreviewController extends GetxController {
     await contactAvailability(coreId);
 
     isWifiDirectConnection.value = isWifiDirect;
-    print("openUserPreviewBottomSheet");
+    AppLog.write('user-preview-open');
 
     await Get.bottomSheet(
       UserPreviewWidget(coreId: coreId),

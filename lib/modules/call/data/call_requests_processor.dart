@@ -6,6 +6,7 @@ import 'package:heyo/app/modules/shared/data/providers/notifications/notificatio
 import 'package:heyo/modules/call/data/call_status_provider.dart';
 import 'package:heyo/modules/call/data/rtc/models.dart';
 import 'package:heyo/modules/call/data/rtc/multiple_call_connection_handler.dart';
+import 'package:heyo/app/modules/shared/utils/app_log.dart';
 
 class CallRequestsProcessor {
   CallRequestsProcessor({
@@ -40,7 +41,7 @@ class CallRequestsProcessor {
     final callId = mapData['call_id'] as String;
 
     final signalType = mapData['type'];
-    print("onMessage, type: ${mapData['type']}");
+    AppLog.write('call-request', {'type': mapData['type']});
     if (signalType == CallSignalingCommands.request) {
       if (callStatusProvider.callStatus == CurrentCallStatus.none) {
         await callStatusProvider.inComingCallReceived(

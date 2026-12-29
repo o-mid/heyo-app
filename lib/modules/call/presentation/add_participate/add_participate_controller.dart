@@ -13,6 +13,7 @@ import 'package:heyo/modules/call/domain/call_repository.dart';
 import 'package:heyo/modules/call/domain/models.dart';
 import 'package:heyo/modules/features/contact/domain/models/contact_model/contact_model.dart';
 import 'package:heyo/modules/features/contact/usecase/get_contacts_use_case.dart';
+import 'package:heyo/app/modules/shared/utils/app_log.dart';
 
 class AddParticipateController extends GetxController {
   AddParticipateController({
@@ -70,7 +71,7 @@ class AddParticipateController extends GetxController {
         }
       });
     } catch (e) {
-      debugPrint(e.toString());
+      AppLog.write('call-streams-error', {'errorType': e.runtimeType.toString()});
       callStreams = [];
     }
 
@@ -95,7 +96,7 @@ class AddParticipateController extends GetxController {
       }
       groupedParticipateItems[firstChar]!.add(participant);
     }
-    print(groupedParticipateItems);
+    AppLog.write('call-participants-grouped', {'groups': groupedParticipateItems.length});
   }
 
   Future<void> searchUsers(String query) async {
@@ -162,7 +163,7 @@ class AddParticipateController extends GetxController {
       return;
     }
 
-    debugPrint('Add selected users to call');
+    AppLog.write('call-add-selected');
 
     //* Pop to call page
     Get.back();

@@ -7,6 +7,7 @@ import 'package:heyo/app/modules/shared/widgets/notification_count_badge.dart';
 import 'package:heyo/generated/assets.gen.dart';
 import 'package:heyo/generated/locales.g.dart';
 import 'package:get/get.dart';
+import 'package:heyo/app/modules/shared/utils/app_log.dart';
 
 class BottomNavigationBarCustom extends StatelessWidget {
   final int currentIndex;
@@ -44,7 +45,7 @@ class BottomNavigationBarCustom extends StatelessWidget {
             child: BottomNavigationBar(
               elevation: 0,
               onTap: (index) {
-                print(index);
+                AppLog.write('nav-tap', {'index': index});
                 onTap(index);
               },
               currentIndex: currentIndex,

@@ -7,6 +7,7 @@ import 'package:heyo/modules/call/data/rtc/models.dart';
 import 'package:heyo/modules/call/data/rtc/session/call_rtc_session.dart';
 import 'package:heyo/modules/call/data/rtc/single_call_web_rtc_connection.dart';
 import 'package:heyo/modules/call/data/signaling/call_signaling.dart';
+import 'package:heyo/app/modules/shared/utils/app_log.dart';
 
 enum CallState {
   callStateConnected,
@@ -36,7 +37,7 @@ class CallConnectionsHandler {
 
   Future<void> addMember(String remoteCoreId) async {
     for (var element in callStatusProvider.getCurrentCallSessions()) {
-      print("addMemberEvent : $remoteCoreId");
+      AppLog.write('call-add-member', {'remoteCoreId': remoteCoreId});
       singleCallWebRTCBuilder.addMemberEvent(remoteCoreId, element);
     }
     //TODO refactor isAudio
@@ -90,7 +91,7 @@ class CallConnectionsHandler {
   }
 
   Future<void> accept(CallId callId) async {
-    print('accept ${callStatusProvider.incomingCalls}');
+    AppLog.write('call-accept', {'hasIncoming': callStatusProvider.incomingCalls != null});
     if (callStatusProvider.incomingCalls?.callId == callId) {
       await _createLocalStream();
       final sessions =
@@ -108,13 +109,13 @@ class CallConnectionsHandler {
   }
 
   Future<void> reject(String callId) async {
-    print("ENDCALL  : multipleCall");
+    AppLog.write('call-end');
 
     if (callStatusProvider.getCurrentCall()?.callId == callId) {
       for (final element in callStatusProvider.getCurrentCallSessions()) {
         await singleCallWebRTCBuilder.reject(callId, element.remotePeer);
       }
-      print("ENDCALL  : multipleCall if");
+      AppLog.write('call-end-active');
 
       callStatusProvider.rejectCall(callId);
     }

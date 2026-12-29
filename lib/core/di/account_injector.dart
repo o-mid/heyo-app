@@ -17,6 +17,7 @@ class AccountInjector with HighPriorityInjector, NormalPriorityInjector {
       AppAccountRepository(
         libP2PStorageProvider: inject.get(),
         localStorageProvider: inject.get(),
+        appDatabaseProvider: inject.get(),
       ),
     );
   }

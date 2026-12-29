@@ -12,6 +12,7 @@ import 'package:heyo/generated/assets.gen.dart';
 import 'package:heyo/generated/locales.g.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:heyo/app/modules/shared/utils/app_log.dart';
 
 class ShareableQrView extends GetView<ShareableQRController> {
   const ShareableQrView({Key? key}) : super(key: key);
@@ -155,7 +156,7 @@ class ShareableQrView extends GetView<ShareableQRController> {
                   CircleIconButton(
                     size: 24.w,
                     onPressed: () async {
-                      print("Core ID : $coreId");
+                      AppLog.write('copy-core-id');
                       await Clipboard.setData(ClipboardData(text: coreId));
                       Get.rawSnackbar(
                         messageText: Text(

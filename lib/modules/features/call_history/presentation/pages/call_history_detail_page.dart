@@ -11,6 +11,7 @@ import 'package:heyo/modules/features/call_history/presentation/controllers/call
 import 'package:heyo/modules/features/call_history/presentation/widgets/call_history_appbar_bottom_sheet.dart';
 import 'package:heyo/modules/features/call_history/presentation/widgets/call_history_loading_widget.dart';
 import 'package:heyo/modules/features/call_history/presentation/widgets/call_history_multi_participant_widget.dart';
+import 'package:heyo/app/modules/shared/utils/app_log.dart';
 import 'package:heyo/modules/features/call_history/presentation/widgets/call_history_single_participant_widget.dart';
 
 class CallHistoryDetailPage extends ConsumerWidget {
@@ -38,7 +39,7 @@ class CallHistoryDetailPage extends ConsumerWidget {
                     ),
                   );
                 } else {
-                  debugPrint('Nothing yet');
+                  AppLog.write('call-history-empty-action');
                 }
               },
               child: Container(

@@ -1,0 +1,27 @@
+name: messaging_core
+
+on:
+  push:
+    branches:
+      - modernise
+      - main
+    paths:
+      - "packages/messaging_core/**"
+      - ".github/workflows/messaging_core.yml"
+  pull_request:
+    paths:
+      - "packages/messaging_core/**"
+      - ".github/workflows/messaging_core.yml"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: packages/messaging_core
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+      - run: dart pub get
+      - run: dart analyze
+      - run: dart test

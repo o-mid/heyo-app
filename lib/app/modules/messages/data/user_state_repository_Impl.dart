@@ -91,8 +91,8 @@ class UserStateRepositoryImpl implements UserStateRepository {
 
     // final UserModel user = await getUserContact(userInstance: userInstance);
     // saves the last read message index in the user preferences repo
-    // print("saving lastReadRemoteMessagesId.value: ${lastReadRemoteMessagesId}");
-    // print("saving scrollPositionMessagesId.value: ${scrollPositionMessagesId}");
+    // AppLog.write('save-last-read');
+    // AppLog.write('save-scroll-position');
     int unReadMessagesCount = await messagesRepo.getUnReadMessagesCount(chatId);
 
     final ChatHistoryModel? chatModel = await chatHistoryRepo.getChat(chatId);

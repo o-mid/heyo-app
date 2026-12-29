@@ -1,5 +1,8 @@
+import 'dart:typed_data';
+
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:heyo/app/modules/messages/utils/chat_Id_generator.dart';
+import 'package:heyo/app/modules/shared/utils/app_log.dart';
 
 class RemotePeer {
   String remoteCoreId;
@@ -8,8 +11,12 @@ class RemotePeer {
   RemotePeer({required this.remoteCoreId, required this.remotePeerId});
 }
 
+int _connectionIdSequence = 0;
+
 ConnectionId generateConnectionId() {
-  return '${DateTime.now().millisecondsSinceEpoch}';
+  _connectionIdSequence += 1;
+  // Old peers still int.parse this id, so it stays numeric.
+  return '${DateTime.now().millisecondsSinceEpoch}$_connectionIdSequence';
 }
 
 ChatId generateChatId() {
@@ -21,7 +28,7 @@ typedef ChatId = String;
 
 extension RTCInfo on ConnectionId {
   int getTimeStamp() {
-    return int.parse(this);
+    return int.tryParse(this) ?? 0;
   }
 }
 
@@ -33,7 +40,8 @@ class RTCSession {
     required this.remotePeer,
     required this.onConnectionFailed,
   }) {
-    timeStamp = connectionId.getTimeStamp();
+    // Stale checks use local creation time. The id is only a numeric token.
+    timeStamp = DateTime.now().millisecondsSinceEpoch;
   }
 
   late int timeStamp;
@@ -58,16 +66,35 @@ class RTCSession {
   final bool isAudioCall = false;
   final List<RTCIceCandidate> remoteCandidates = [];
   RTCSessionStatus rtcSessionStatus = RTCSessionStatus.none;
+  bool offerStarted = false;
   Function(RTCSessionStatus)? onNewRTCSessionStatus;
   Function(RTCSession)? onRTCSessionConnected;
 
   void send(String text) {
-    dc?.send(RTCDataChannelMessage(text));
+    if (rtcSessionStatus == RTCSessionStatus.failed) {
+      throw StateError('session is closed');
+    }
+    final channel = dc;
+    if (channel == null) {
+      throw StateError('data channel is not open');
+    }
+    channel.send(RTCDataChannelMessage(text));
+  }
+
+  void sendBinary(Uint8List bytes) {
+    if (rtcSessionStatus == RTCSessionStatus.failed) {
+      throw StateError('session is closed');
+    }
+    final channel = dc;
+    if (channel == null) {
+      throw StateError('data channel is not open');
+    }
+    channel.send(RTCDataChannelMessage.fromBinary(bytes));
   }
 
   void init() {
     pc!.onIceConnectionState = (RTCIceConnectionState state) {
-      print("On ICE connection state changed => ${state}");
+      AppLog.write('ice-connection-state', {'state': state.name});
       if (state == RTCIceConnectionState.RTCIceConnectionStateDisconnected) {
         rtcSessionStatus = RTCSessionStatus.failed;
         onConnectionFailed.call(connectionId, remotePeer.remoteCoreId);
@@ -76,17 +103,17 @@ class RTCSession {
     };
     pc!.onConnectionState = (state) {
       _applyConnectionStateChanged(state);
-      print("onConnectionState for ${remotePeer.remoteCoreId} is: $state");
+      AppLog.write('peer-connection-state', {'remoteCoreId': remotePeer.remoteCoreId, 'state': state.name});
     };
     pc!.onSignalingState = (RTCSignalingState state) {
-      print("state for ${remotePeer.remoteCoreId} : $state");
+      AppLog.write('signaling-state', {'remoteCoreId': remotePeer.remoteCoreId, 'state': state.name});
       if (isConnectionStable()) {
         _setPeerCandidates();
       }
     };
 
     pc!.onDataChannel = (channel) {
-      print("state for add data channel ${remotePeer.remoteCoreId} ");
+      AppLog.write('data-channel-added', {'remoteCoreId': remotePeer.remoteCoreId});
       _addDataChannel(channel);
     };
   }
@@ -105,8 +132,7 @@ class RTCSession {
       onConnectionFailed.call(connectionId, remotePeer.remoteCoreId);
     }
 
-    print(
-        "onConnectionState for_applyConnectionStateChanged $state : $rtcSessionStatus $connectionId");
+    AppLog.write('session-state', {'state': state.name, 'status': rtcSessionStatus.name, 'connectionId': connectionId});
 
     isDataChannelConnectionAvailable =
         (state == RTCPeerConnectionState.RTCPeerConnectionStateConnected);

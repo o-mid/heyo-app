@@ -6,10 +6,13 @@ import 'package:heyo/app/modules/messages/data/models/metadatas/image_metadata.d
 import 'package:heyo/app/modules/messages/data/models/reaction_model.dart';
 import 'package:heyo/app/modules/messages/data/models/reply_to_model.dart';
 import 'package:heyo/app/modules/messages/connection/connection_repo.dart';
+import 'package:heyo/app/modules/messages/connection/rtc_connection_repo.dart';
 import 'package:heyo/app/modules/messages/connection/models/data_channel_message_model.dart';
+import 'package:heyo/app/modules/shared/data/providers/database/app_database.dart';
+import 'package:heyo/app/modules/shared/data/repository/account/account_repository.dart';
+import 'package:messaging_core/messaging_core.dart' as core;
 import 'package:tuple/tuple.dart';
 
-import '../../connection/models/models.dart';
 import '../../utils/message_from_type.dart';
 import '../message_processor.dart';
 import '../models/messages/message_model.dart';
@@ -22,11 +25,15 @@ class SendMessageUseCase {
     required this.messagesRepo,
     required this.connectionRepository,
     required this.processor,
+    required this.appDatabaseProvider,
+    required this.accountInfo,
   });
 
   final MessagesAbstractRepo messagesRepo;
   final MessageProcessor processor;
   final ConnectionRepository connectionRepository;
+  final AppDatabaseProvider appDatabaseProvider;
+  final AccountRepository accountInfo;
 
   execute(
       {required MessageConnectionType messageConnectionType,
@@ -44,14 +51,6 @@ class SendMessageUseCase {
     if (msg == null) {
       return;
     }
-    if (isUpdate) {
-      await messagesRepo.updateMessage(
-          message: msg.copyWith(status: MessageStatus.sending), chatId: sendMessageType.chatId);
-    } else {
-      await messagesRepo.createMessage(
-          message: msg.copyWith(status: MessageStatus.sending), chatId: sendMessageType.chatId);
-    }
-
     final rawmessageJson = msg.toJson();
 
     final processedMessage = await processor.getMessageDetails(
@@ -65,16 +64,60 @@ class SendMessageUseCase {
         chatName: chatName,
       ),
     );
-    if (isDataBinary && messageLocalPath.isNotEmpty) {
-      // Todo: implement sending binary data
+    final db = await appDatabaseProvider.database;
+    final store = core.MessageStore(db);
+    final outbox = core.OutboxStore(db);
+    final coreMessage =
+        core.messageFromJson(Map<String, dynamic>.from(msg.toJson())).copyWith(
+              status: core.MessageStatus.sending,
+            );
+    await store.transaction((txn) async {
+      if (isUpdate) {
+        await store.updateMessage(
+          message: coreMessage,
+          chatId: sendMessageType.chatId,
+          client: txn,
+        );
+      } else {
+        await store.createMessage(
+          message: coreMessage,
+          chatId: sendMessageType.chatId,
+          client: txn,
+        );
+      }
+      final selfId = await accountInfo.getUserAddress() ?? '';
+      for (final remoteId in remoteCoreIds) {
+        if (remoteId.isEmpty || remoteId == selfId) {
+          continue;
+        }
+        await outbox.put(
+          core.OutboxRow(
+            chatId: sendMessageType.chatId,
+            messageId: msg.messageId,
+            recipientId: remoteId,
+            kind: core.OutboxKind.message,
+            payload: Map<String, dynamic>.from(processedMessage.messageJson),
+            operationId: msg.messageId,
+          ),
+          client: txn,
+        );
+      }
+    });
 
-      // BinaryFileSendingState sendingState = await BinaryFileSendingState.create(
-      //   file: File(messageLocalPath),
-      //   meta: processedMessage.messageJson,
-      // );
-      // await SendBinaryData(sendingState: sendingState, messagingConnection: messagingConnection)
-      //     .execute(remoteCoreId);
-      // messagingConnection.sendBinaryMessage(binary: binary, remoteCoreId: remoteCoreId)
+    if (isDataBinary && messageLocalPath.isNotEmpty) {
+      final file = File(messageLocalPath);
+      if (await file.exists()) {
+        final bytes = await file.readAsBytes();
+        final repo = connectionRepository;
+        if (repo is RTCMessagingConnectionRepository) {
+          await repo.sendBinaryFile(
+            bytes: bytes,
+            filename: file.uri.pathSegments.last,
+            meta: Map<String, dynamic>.from(msg.toJson()),
+            remoteCoreIds: remoteCoreIds,
+          );
+        }
+      }
     } else {
       await connectionRepository.sendTextMessage(
         messageConnectionType: messageConnectionType,

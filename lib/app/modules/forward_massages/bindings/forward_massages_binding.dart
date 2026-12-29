@@ -6,7 +6,7 @@ class ForwardMassagesBinding extends Bindings {
   @override
   void dependencies() {
     Get.lazyPut<ForwardMassagesController>(
-      () => ForwardMassagesController(),
+      () => ForwardMassagesController(contactRepo: Get.find()),
     );
   }
 }

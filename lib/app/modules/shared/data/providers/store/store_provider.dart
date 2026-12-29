@@ -1,7 +1,7 @@
 import 'dart:io';
 
-import 'package:flutter/cupertino.dart';
 import 'package:heyo/app/modules/shared/data/providers/store/store_abstract_provider.dart';
+import 'package:heyo/app/modules/shared/utils/app_log.dart';
 import 'package:url_launcher/url_launcher_string.dart';
 
 class StoreProvider extends StoreAbstractProvider {
@@ -15,7 +15,7 @@ class StoreProvider extends StoreAbstractProvider {
       }
       return true;
     } catch (e) {
-      debugPrint(e.toString());
+      AppLog.write('store-launch-error', {'errorType': e.runtimeType.toString()});
       return false;
     }
   }

@@ -7,6 +7,7 @@ import 'package:heyo/app/modules/shared/utils/constants/colors.dart';
 import 'package:heyo/app/modules/shared/utils/constants/textStyles.dart';
 import 'package:heyo/generated/assets.gen.dart';
 import 'package:record/record.dart';
+import 'package:heyo/app/modules/shared/utils/app_log.dart';
 
 class ActiveRecorderWidget extends StatefulWidget {
   final Function onSend;
@@ -127,7 +128,7 @@ class _ActiveRecorderWidgetState extends State<ActiveRecorderWidget> {
         }
       }
     } catch (e) {
-      print(e);
+      AppLog.write('voice-record-error', {'errorType': e.runtimeType.toString()});
     }
   }
 

@@ -1,10 +1,10 @@
-import 'package:flutter/cupertino.dart';
 import 'package:heyo/app/modules/connection/domain/connection_contractor.dart';
 import 'package:heyo/app/modules/intro/data/provider/verification_corepass_abstract_provider.dart';
 import 'package:heyo/app/modules/intro/data/repo/intro_abstract_repo.dart';
 import 'package:heyo/app/modules/shared/data/models/account_types.dart';
 import 'package:heyo/app/modules/shared/data/repository/account/account_repository.dart';
 import 'package:heyo/app/modules/shared/data/providers/store/store_abstract_provider.dart';
+import 'package:heyo/app/modules/shared/utils/app_log.dart';
 import 'package:tuple/tuple.dart';
 
 class IntroRepo extends IntroAbstractRepo {
@@ -37,15 +37,12 @@ class IntroRepo extends IntroAbstractRepo {
   @override
   Future<bool> applyDelegatedCredentials(
       String coreId, String signature) async {
-    print("signature ${signature}");
-    print("coreId ${coreId}");
-
     final isSuccessful = await vcp.setCredentials(coreId, signature);
     if (isSuccessful) {
       await vcp.cleanUp();
       await accountRepository.saveAccountType(AccountTypes.libP2P);
     }
-    debugPrint('Delegated Credentials Successfully added');
+    AppLog.write('corepass-delegated');
     return isSuccessful;
   }
 

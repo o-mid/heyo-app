@@ -1,75 +1,66 @@
 import 'dart:async';
-import 'dart:ffi';
 
 import 'package:heyo/app/modules/messages/data/models/messages/message_model.dart';
 import 'package:heyo/app/modules/messages/data/provider/messages_abstract_provider.dart';
-import 'package:heyo/app/modules/messages/data/usecases/update_message_usecase.dart';
 import 'package:heyo/app/modules/messages/utils/message_from_json.dart';
 import 'package:heyo/app/modules/shared/data/providers/database/app_database.dart';
-import 'package:sembast/sembast.dart';
-import 'package:sembast/utils/value_utils.dart';
+import 'package:messaging_core/messaging_core.dart' as core;
 
+/// Thin adapter. Persistence lives in messaging_core.MessageStore.
 class MessagesProvider implements MessagesAbstractProvider {
-  final AppDatabaseProvider appDatabaseProvider;
   MessagesProvider({required this.appDatabaseProvider});
-  static const String messagesStoreName = 'messages';
 
-  final _store = StoreRef<String, List<Object?>>(messagesStoreName);
+  final AppDatabaseProvider appDatabaseProvider;
 
-  Future<Database> get _db async => await appDatabaseProvider.database;
+  Future<core.MessageStore> get _store async {
+    final db = await appDatabaseProvider.database;
+    return core.MessageStore(db);
+  }
+
+  MessageModel _toApp(core.MessageModel message) {
+    return messageFromJson(Map<String, dynamic>.from(message.toJson()));
+  }
+
+  core.MessageModel _toCore(MessageModel message) {
+    return core.messageFromJson(Map<String, dynamic>.from(message.toJson()));
+  }
 
   @override
-  Future<void> createMessage({required MessageModel message, required String chatId}) async {
-    var messages = await _store.record(chatId).get(await _db) ?? [];
-
-    messages = cloneList(messages);
-
-// store the messages in db with local timestamp (not utc) to avoid issues with timezones
-    messages.add(message.copyWith(timestamp: message.timestamp.toLocal()).toJson());
-    await _store.record(chatId).put(await _db, messages);
+  Future<void> createMessage({
+    required MessageModel message,
+    required String chatId,
+  }) async {
+    await (await _store).createMessage(message: _toCore(message), chatId: chatId);
   }
 
   @override
   Future<List<MessageModel>> getMessages(String chatId) async {
-    var messages = await _store.record(chatId).get(await _db) ?? [];
-    messages = cloneList(messages);
-
-    messages.removeWhere((element) => element == null);
-
-    final nullableMessages =
-        messages.map((m) => messageFromJson(m as Map<String, dynamic>)).toList();
-
-    return nullableMessages.whereType<MessageModel>().toList()
-      ..sort((a, b) => a.timestamp.millisecondsSinceEpoch - b.timestamp.millisecondsSinceEpoch);
+    final messages = await (await _store).getMessages(chatId);
+    return messages.map(_toApp).toList();
   }
 
   @override
-  Future<MessageModel?> updateMessage(
-      {required MessageModel message, required String chatId}) async {
-    final messages = await getMessages(chatId);
-    final index = messages.indexWhere((m) => m.messageId == message.messageId);
-
-    // message not found
-    if (index < 0) {
-      return null;
-    }
-
-    messages[index] = message;
-    await _store.record(chatId).put(await _db, messages.map((m) => m.toJson()).toList());
-    return message;
+  Future<MessageModel?> updateMessage({
+    required MessageModel message,
+    required String chatId,
+  }) async {
+    final updated = await (await _store).updateMessage(
+      message: _toCore(message),
+      chatId: chatId,
+    );
+    return updated == null ? null : _toApp(updated);
   }
 
   @override
-  Future<MessageModel?> getMessageById({required String messageId, required String chatId}) async {
-    final messages = await getMessages(chatId);
-    final index = messages.indexWhere((m) => m.messageId == messageId);
-
-    // message not found
-    if (index < 0) {
-      return null;
-    }
-
-    return messages[index];
+  Future<MessageModel?> getMessageById({
+    required String messageId,
+    required String chatId,
+  }) async {
+    final message = await (await _store).getMessageById(
+      messageId: messageId,
+      chatId: chatId,
+    );
+    return message == null ? null : _toApp(message);
   }
 
   @override
@@ -77,17 +68,11 @@ class MessagesProvider implements MessagesAbstractProvider {
     required String messageId,
     required String chatId,
   }) async {
-    final messages = await getMessages(chatId);
-    final index = messages.indexWhere((m) => m.messageId == messageId);
-
-    // message not found
-    if (index < 0) {
-      return null;
-    }
-
-    final message = messages.removeAt(index);
-    await _store.record(chatId).put(await _db, messages.map((m) => m.toJson()).toList());
-    return message;
+    final message = await (await _store).deleteMessage(
+      messageId: messageId,
+      chatId: chatId,
+    );
+    return message == null ? null : _toApp(message);
   }
 
   @override
@@ -95,137 +80,63 @@ class MessagesProvider implements MessagesAbstractProvider {
     required List<String> messageIds,
     required String chatId,
   }) async {
-    final messages = await getMessages(chatId);
-    messages.removeWhere((m) => messageIds.contains(m.messageId));
-    await _store.record(chatId).put(await _db, messages.map((m) => m.toJson()).toList());
+    await (await _store).deleteMessages(messageIds: messageIds, chatId: chatId);
   }
 
-  // returns Count of Messages where isFromMe is false and status is delivered (not read)
   @override
   Future<int> getUnReadMessagesCount(String chatId) async {
-    final messages = await getMessages(chatId);
-    return messages
-        .where((element) => element.isFromMe == false && element.status == MessageStatus.delivered)
-        .toList()
-        .length;
+    return (await _store).getUnReadMessagesCount(chatId);
   }
 
   @override
   Future<Stream<List<MessageModel>>> getMessagesStream(String chatId) async {
-    return _store.record(chatId).onSnapshot(await _db).transform(
-      StreamTransformer.fromHandlers(
-        handleData: (data, sink) {
-          var messages = data?.value ?? [];
-          messages = cloneList(messages);
-
-          messages.removeWhere((element) => element == null);
-
-          final nullableMessages =
-              messages.map((m) => messageFromJson(m as Map<String, dynamic>)).toList();
-
-          sink.add(nullableMessages.whereType<MessageModel>().toList());
-        },
-      ),
-    );
+    final stream = await (await _store).getMessagesStream(chatId);
+    return stream.map((messages) => messages.map(_toApp).toList());
   }
 
-// returns a list of Messages where isFromMe is false and status is delivered (not read)
   @override
   Future<List<MessageModel?>> getUnReadMessages(String chatId) async {
-    final messages = await getMessages(chatId);
-    return messages
-        .where((element) => element.isFromMe == false && element.status == MessageStatus.delivered)
-        .toList();
+    final messages = await (await _store).getUnReadMessages(chatId);
+    return messages.map((m) => m == null ? null : _toApp(m)).toList();
   }
 
-// returns a list of Messages where isFromMe is false and status is delivered (not read)
   @override
   Future<List<MessageModel?>> getUnsentMessages(String chatId) async {
-    final messages = await getMessages(chatId);
-    return messages
-        .where((element) =>
-            element.isFromMe && element.status == MessageStatus.sending ||
-            element.status == MessageStatus.failed)
-        .toList();
-  }
-
-  Future<int> _getMessageIndexById({required String messageId, required String chatId}) async {
-    final messages = await getMessages(chatId);
-    final index = messages.indexWhere((m) => m.messageId == messageId);
-    return index;
+    final messages = await (await _store).getUnsentMessages(chatId);
+    return messages.map((m) => m == null ? null : _toApp(m)).toList();
   }
 
   @override
-  Future<void> markMessagesAsRead(
-      {required String lastReadmessageId, required String chatId}) async {
-    // gets the index of the last read message in the list
-
-    int lastReadmessageIdIndex =
-        await _getMessageIndexById(messageId: lastReadmessageId, chatId: chatId);
-
-    // gets the list of all the messages that are currently unread
-    List<MessageModel?> unReadMessages = await getUnReadMessages(chatId);
-
-    if (unReadMessages.isNotEmpty) {
-      // checks for each unread message in the list
-      // if the index is before the last read message sets the status to read
-      for (var element in unReadMessages) {
-        if (await _getMessageIndexById(messageId: element!.messageId, chatId: chatId) <=
-            lastReadmessageIdIndex) {
-          // sets the status to read
-          await updateMessage(
-              message: element.copyWith(
-                status: element.status.readStatus(),
-              ),
-              chatId: chatId);
-        }
-      }
-    }
+  Future<void> markMessagesAsRead({
+    required String lastReadmessageId,
+    required String chatId,
+  }) async {
+    await (await _store).markMessagesAsRead(
+      lastReadmessageId: lastReadmessageId,
+      chatId: chatId,
+    );
   }
 
   @override
   Future<void> markAllMessagesAsRead({required String chatId}) async {
-    // gets the list of all the messages that are currently unread
-    List<MessageModel?> unReadMessages = await getUnReadMessages(chatId);
-
-    if (unReadMessages.isNotEmpty) {
-      // checks for each unread message in the list
-      // if the index is before the last read message sets the status to read
-      for (var item in unReadMessages) {
-        if (item != null) {
-          // sets the status to read
-          updateMessage(
-              message: item.copyWith(
-                status: item.status.readStatus(),
-              ),
-              chatId: chatId);
-        }
-      }
-    }
+    await (await _store).markAllMessagesAsRead(chatId: chatId);
   }
 
   @override
   Future<void> deleteAllMessages(String chatId) async {
-    await _store.record(chatId).delete(await _db);
+    await (await _store).deleteAllMessages(chatId);
   }
 
   @override
-  Future<void> updateMessagesSenderName(
-      {required String chatId, required String coreId, required String newSenderName}) async {
-    var updated = false;
-
-    var messages = await getMessages(chatId);
-
-    for (var i = 0; i < messages.length; i++) {
-      if (messages[i].senderAvatar == coreId) {
-        messages[i] = messages[i].copyWith(senderName: newSenderName);
-
-        updated = true;
-      }
-    }
-
-    if (updated) {
-      await _store.record(chatId).put(await _db, messages.map((m) => m.toJson()).toList());
-    }
+  Future<void> updateMessagesSenderName({
+    required String chatId,
+    required String coreId,
+    required String newSenderName,
+  }) async {
+    await (await _store).updateMessagesSenderName(
+      chatId: chatId,
+      coreId: coreId,
+      newSenderName: newSenderName,
+    );
   }
 }

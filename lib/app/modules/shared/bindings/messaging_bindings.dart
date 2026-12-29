@@ -9,11 +9,9 @@ import 'package:heyo/app/modules/messages/connection/data/received_messaging_dat
 import 'package:heyo/app/modules/messages/connection/data/wifi_direct_messaging_connection.dart';
 import 'package:heyo/app/modules/messages/connection/rtc_connection_repo.dart';
 import 'package:heyo/app/modules/messages/connection/sync_messages.dart';
-import 'package:heyo/app/modules/messages/data/message_processor.dart';
 import 'package:heyo/app/modules/messages/data/provider/messages_provider.dart';
 import 'package:heyo/app/modules/messages/data/repo/messages_abstract_repo.dart';
 import 'package:heyo/app/modules/messages/data/repo/messages_repo.dart';
-import 'package:heyo/app/modules/messages/data/usecases/send_message_usecase.dart';
 import 'package:heyo/app/modules/notifications/controllers/notifications_controller.dart';
 import 'package:heyo/app/modules/shared/bindings/priority_bindings_interface.dart';
 import 'package:heyo/app/modules/shared/controllers/audio_message_controller.dart';
@@ -40,6 +38,7 @@ class MessagingBindings with NormalPriorityBindings, HighPriorityBindings {
             contactRepository: Get.find(),
           ),
           accountInfoRepo: Get.find(),
+          appDatabaseProvider: Get.find<AppDatabaseProvider>(),
         ),
         permanent: true,
       )
@@ -89,18 +88,8 @@ class MessagingBindings with NormalPriorityBindings, HighPriorityBindings {
             multipleConnectionHandler: Get.find(),
             accountInfo: Get.find(),
             chatHistoryRepo: Get.find(),
-            messagesRepo: MessagesRepo(
-              messagesProvider:
-                  MessagesProvider(appDatabaseProvider: Get.find<AppDatabaseProvider>()),
-            ),
-            sendMessageUseCase: SendMessageUseCase(
-              messagesRepo: MessagesRepo(
-                messagesProvider:
-                    MessagesProvider(appDatabaseProvider: Get.find<AppDatabaseProvider>()),
-              ),
-              connectionRepository: Get.find<RTCMessagingConnectionRepository>(),
-              processor: MessageProcessor(),
-            ),
+            dataHandler: Get.find(),
+            dataChannelMessagingConnection: Get.find(),
           ),
         ),
       );

@@ -8,6 +8,7 @@ import 'package:heyo/app/modules/web-rtc/web_rtc_call_connection_manager.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:heyo/modules/call/data/rtc/models.dart';
 import 'package:heyo/modules/call/data/rtc/session/call_rtc_session.dart';
+import 'package:heyo/app/modules/shared/utils/app_log.dart';
 
 const MEDIA_TYPE = 'video';
 
@@ -48,9 +49,9 @@ class SingleCallWebRTCBuilder {
   }
 
   Future<bool> startSession(CallRTCSession rtcSession) async {
-    print("startSession");
+    AppLog.write('call-start-session');
     final rtcSessionDescription = await WebRTCCallConnectionManager.setupUpOffer(rtcSession.pc!);
-    print("onMessage send");
+    AppLog.write('call-offer-sent');
 
     return _send(
       CallSignalingCommands.offer,
@@ -72,7 +73,7 @@ class SingleCallWebRTCBuilder {
       description['sdp'] as String?,
       description['type'] as String?,
     );
-    print('onMessage onOfferReceived Send');
+    AppLog.write('call-answer-sent');
 
     _send(
       CallSignalingCommands.answer,
@@ -89,7 +90,7 @@ class SingleCallWebRTCBuilder {
   }
 
   Future<void> onAnswerReceived(CallRTCSession rtcSession, description) async {
-    print("onMessage onAnswerReceived  : ${rtcSession.pc?.signalingState}");
+    AppLog.write('call-answer-received', {'signalingState': rtcSession.pc?.signalingState?.name});
     await rtcSession.onAnswerReceived(
       description['sdp'] as String?,
       description['type'] as String?,
@@ -113,20 +114,16 @@ class SingleCallWebRTCBuilder {
     String? remotePeerId,
     connectionId,
   ) async {
-    print(
-      "onMessage send $remotePeerId : $remoteCoreId : $connectionId : $eventType : $data ",
-    );
+    AppLog.write('call-signal-send', {'remoteCoreId': remoteCoreId, 'connectionId': connectionId, 'type': eventType});
     var request = {};
     request["type"] = eventType;
     request["data"] = data;
     request["command"] = COMMAND;
     request[CALL_ID] = connectionId;
-    print("P2PCommunicator: sendingSDP $remoteCoreId : $eventType");
+    AppLog.write('call-signal-sending', {'remoteCoreId': remoteCoreId, 'type': eventType});
     final requestSucceeded = await connectionContractor.sendMessage(_encoder.convert(request),
         RemotePeerData(remoteCoreId: remoteCoreId, remotePeerId: remotePeerId));
-    print(
-      "P2PCommunicator: sendingSDP $remoteCoreId : $eventType : $requestSucceeded",
-    );
+    AppLog.write('call-signal-result', {'remoteCoreId': remoteCoreId, 'type': eventType, 'ok': requestSucceeded});
 
     return requestSucceeded;
   }

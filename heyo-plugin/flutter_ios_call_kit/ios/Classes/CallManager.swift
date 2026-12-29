@@ -21,13 +21,18 @@ class CallManager: NSObject {
 
     func startCall(_ data: Data) {
         let handle = CXHandle(type: self.getHandleType(data.handleType), value: data.getEncryptHandle())
-        let uuid = UUID(uuidString: data.uuid)
-        let startCallAction = CXStartCallAction(call: uuid!, handle: handle)
+        guard let uuid = UUID(uuidString: data.uuid) else {
+            return
+        }
+        let startCallAction = CXStartCallAction(call: uuid, handle: handle)
         startCallAction.isVideo = data.type > 0
         let callTransaction = CXTransaction()
         callTransaction.addAction(startCallAction)
         //requestCall
-        self.requestCall(callTransaction, action: "startCall", completion: { _ in
+        self.requestCall(callTransaction, action: "startCall", completion: { success in
+            if !success {
+                return
+            }
             let callUpdate = CXCallUpdate()
             callUpdate.remoteHandle = handle
             callUpdate.supportsDTMF = data.supportsDTMF
@@ -36,7 +41,7 @@ class CallManager: NSObject {
             callUpdate.supportsUngrouping = data.supportsUngrouping
             callUpdate.hasVideo = data.type > 0 ? true : false
             callUpdate.localizedCallerName = data.nameCaller
-            self.sharedProvider?.reportCall(with: uuid!, updated: callUpdate)
+            self.sharedProvider?.reportCall(with: uuid, updated: callUpdate)
         })
     }
 
@@ -67,12 +72,7 @@ class CallManager: NSObject {
          let answerAction = CXAnswerCallAction(call: call.uuid)
          let transaction = CXTransaction(action: answerAction)
 
-         callController.request(transaction) { error in
-            if let error = error {
-                print("Error answering call: \(error.localizedDescription)")
-            } else {
-                         // Call successfully answered
-            }
+         callController.request(transaction) { _ in
          }
     }
 
@@ -113,17 +113,16 @@ class CallManager: NSObject {
 
     private func requestCall(_ transaction: CXTransaction, action: String, completion: ((Bool) -> Void)? = nil) {
         callController.request(transaction){ error in
-            if let error = error {
+            if error != nil {
                 //fail
-                print("Error requesting transaction: \(error)")
+                completion?(false)
             }else {
                 if(action == "startCall"){
                     //TODO: push notification for Start Call
                 }else if(action == "endCall" || action == "endCallAlls"){
                     //TODO: push notification for End Call
                 }
-                completion?(error == nil)
-                print("Requested transaction successfully: \(action)")
+                completion?(true)
             }
         }
     }

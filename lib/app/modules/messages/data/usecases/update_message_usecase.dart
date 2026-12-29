@@ -2,7 +2,9 @@ import 'dart:convert';
 import 'package:heyo/app/modules/messages/data/models/messages/update_message_model.dart';
 import 'package:heyo/app/modules/messages/connection/connection_repo.dart';
 import 'package:heyo/app/modules/messages/connection/models/data_channel_message_model.dart';
+import 'package:heyo/app/modules/shared/data/providers/database/app_database.dart';
 import 'package:heyo/app/modules/shared/data/repository/account/account_repository.dart';
+import 'package:messaging_core/messaging_core.dart' as core;
 import '../message_processor.dart';
 import '../models/messages/message_model.dart';
 import '../models/reaction_model.dart';
@@ -13,12 +15,14 @@ class UpdateMessageUseCase {
       {required this.messagesRepo,
       required this.connectionRepository,
       required this.processor,
-      required this.accountInfo});
+      required this.accountInfo,
+      required this.appDatabaseProvider});
 
   final MessagesAbstractRepo messagesRepo;
   final ConnectionRepository connectionRepository;
   final MessageProcessor processor;
   final AccountRepository accountInfo;
+  final AppDatabaseProvider appDatabaseProvider;
 
   Future<void> execute({
     required MessageConnectionType messageConnectionType,
@@ -79,7 +83,7 @@ class UpdateMessageUseCase {
       },
     );
 
-    await messagesRepo.updateMessage(message: updatedMessage, chatId: chatId);
+    // Local reaction and outbox rows are written together after the payload exists.
 
     var updatedMessageJson =
         UpdateMessageModel(message: updatedMessage.copyWith(reactions: updatedMessage.reactions))
@@ -98,6 +102,40 @@ class UpdateMessageUseCase {
         chatName: chatName,
       ),
     );
+    final operationSeq = DateTime.now().microsecondsSinceEpoch;
+    final operationId = '${message.messageId}-$operationSeq';
+    processedMessage.messageJson['operationId'] = operationId;
+    processedMessage.messageJson['operationSeq'] = operationSeq;
+
+    final db = await appDatabaseProvider.database;
+    final store = core.MessageStore(db);
+    final outbox = core.OutboxStore(db);
+    final coreUpdated = core.messageFromJson(
+      Map<String, dynamic>.from(updatedMessage.toJson()),
+    );
+    await store.transaction((txn) async {
+      await store.updateMessage(
+        message: coreUpdated,
+        chatId: chatId,
+        client: txn,
+      );
+      for (final remoteId in remoteCoreIds) {
+        if (remoteId.isEmpty || remoteId == localCoreID) {
+          continue;
+        }
+        await outbox.put(
+          core.OutboxRow(
+            chatId: chatId,
+            messageId: message.messageId,
+            recipientId: remoteId,
+            kind: core.OutboxKind.reaction,
+            payload: processedMessage.messageJson,
+            operationId: operationId,
+          ),
+          client: txn,
+        );
+      }
+    });
 
     await connectionRepository.sendTextMessage(
       messageConnectionType: messageConnectionType,

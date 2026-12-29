@@ -1,10 +1,11 @@
 import 'dart:convert';
 import 'dart:async';
-import 'package:flutter/cupertino.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:heyo/app/modules/connection/domain/connection_contractor.dart';
 import 'package:heyo/app/modules/connection/domain/connection_models.dart';
 import 'package:heyo/app/modules/messages/connection/models/models.dart';
+import 'package:heyo/app/modules/shared/utils/ice_servers.dart';
+import 'package:heyo/app/modules/shared/utils/app_log.dart';
 
 enum CallState {
   callStateNew,
@@ -64,30 +65,7 @@ class Signaling {
 
   String get sdpSemantics => WebRTC.platformIsWindows ? 'plan-b' : 'unified-plan';
 
-  final Map<String, dynamic> _iceServers = {
-    'iceServers': [
-      {
-        "url": 'turn:turn-ca.ting.tube',
-        "username": 'turn-server-ca',
-        "credential": 'OIUACOasiCBSucoiasu878',
-      },
-      {
-        "url": 'turn:turn-sg.ting.tube',
-        "username": 'turn-server-sg',
-        "credential": 'KIuybckIUASvycv78aSC',
-      },
-      {
-        "url": 'turn:turn-gr.ting.tube',
-        "username": 'turn-server-gr',
-        "credential": 'AUISBCoa8&VSC*ASBUIc',
-      },
-      {
-        "url": 'turn:turn-ir.ting.tube',
-        "username": 'turn-server-ir',
-        "credential": 'Sckjas86AVicubao9s8c7',
-      }
-    ],
-  };
+  Map<String, dynamic> get _iceServers => IceServers.config();
 
   final Map<String, dynamic> _config = {
     'mandatory': {},
@@ -204,10 +182,10 @@ class Signaling {
 
   void accept(String sessionId) {
     final session = _sessions[sessionId];
-    print(sessionId);
-    print("${_sessions.keys}");
-    print("feafesfse ${session == null}");
-    print("${_sessions.values}");
+    AppLog.write('call-accept', {'sessionId': sessionId, 'found': session != null});
+    AppLog.write('call-accept-sessions', {'count': _sessions.length});
+    AppLog.write('call-accept-missing', {'missing': session == null});
+    AppLog.write('call-accept-ready', {'count': _sessions.length});
 
     if (session == null) {
       return;
@@ -225,7 +203,7 @@ class Signaling {
 
   void onMessage(Map<String, dynamic> mapData, String remoteCoreId, String remotePeerId) async {
     Map<String, dynamic> data = mapData['data'] as Map<String, dynamic>;
-    print("onMessage, type: ${mapData['type']}");
+    AppLog.write('call-signal', {'type': mapData['type']});
 
     switch (mapData['type']) {
       case 'offer':
@@ -309,7 +287,7 @@ class Signaling {
         {
           var sessionId = data['session_id'] as String;
           var session = _sessions.remove(sessionId);
-          print('bye: ' + sessionId + ' ${(session != null)}');
+          AppLog.write('call-bye', {'sessionId': sessionId, 'found': session != null});
 
           if (session != null) {
             onCallStateChange?.call(session, CallState.callStateBye);
@@ -319,7 +297,7 @@ class Signaling {
         break;
       case 'keepalive':
         {
-          print('keepalive response!');
+          AppLog.write('call-keepalive');
         }
         break;
 
@@ -384,7 +362,6 @@ class Signaling {
     if (media != 'data') {
       _localStream = await createStream(media, screenSharing);
     }
-    print(_iceServers);
     var pc = await createPeerConnection(
       {
         ..._iceServers,
@@ -416,7 +393,7 @@ class Signaling {
     }
     pc.onIceCandidate = (candidate) async {
       if (candidate == null) {
-        print('onIceCandidate: complete!');
+        AppLog.write('call-ice-complete');
         return;
       }
       // This delay is needed to allow enough time to try an ICE candidate
@@ -490,7 +467,7 @@ class Signaling {
         session.pid,
       );
     } catch (e) {
-      print(e.toString());
+      AppLog.write('call-invite-error', {'errorType': e.runtimeType.toString()});
     }
   }
 
@@ -509,7 +486,7 @@ class Signaling {
         session.pid,
       );
     } catch (e) {
-      print(e.toString());
+      AppLog.write('call-bye-error', {'errorType': e.runtimeType.toString()});
     }
   }
 
@@ -518,7 +495,7 @@ class Signaling {
     request["type"] = event;
     request["data"] = data;
     request["command"] = "call";
-    debugPrint("Sending Request : " + request.toString());
+    AppLog.write('call-signal-send', {'type': event, 'remoteCoreId': remoteCoreId});
     connectionContractor.sendMessage(_encoder.convert(request),
         RemotePeer(remoteCoreId: remoteCoreId, remotePeerId: remotePeerId));
   }

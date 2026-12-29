@@ -285,7 +285,6 @@ public class Call: NSObject {
             var mapExtras = extra as? [String: Any]
 
             if (mapExtras == nil) {
-                print("error casting dictionary to [String: Any]")
                 return String(format: "{\"nameCaller\":\"%@\", \"handle\":\"%@\"}", nameCaller, handle).encryptHandle()
             }
 
@@ -299,7 +298,6 @@ public class Call: NSObject {
 
             return mapString.encryptHandle()
         } catch {
-            print("error encrypting call data")
             return String(format: "{\"nameCaller\":\"%@\", \"handle\":\"%@\"}", nameCaller, handle).encryptHandle()
         }
 

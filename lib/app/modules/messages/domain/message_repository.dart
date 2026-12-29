@@ -9,4 +9,9 @@ abstract class MessageRepository {
   Future<void> markMessagesAsReadById({required String lastReadmessageId, required String chatId});
 
   Future<void> markAllMessagesAsRead({required String chatId});
+
+  Future<MessageModel?> updateMessage({
+    required MessageModel message,
+    required String chatId,
+  });
 }

@@ -1,4 +1,3 @@
-import 'package:flutter/cupertino.dart';
 import 'package:flutter_ios_call_kit/entities/entities.dart';
 import 'package:flutter_ios_call_kit/flutter_ios_call_kit.dart';
 import 'package:get/get.dart';
@@ -14,6 +13,7 @@ import 'package:heyo/modules/call/domain/call_repository.dart';
 import 'package:heyo/modules/features/contact/domain/contact_repo.dart';
 import 'package:heyo/modules/features/contact/usecase/get_contact_by_id_use_case.dart';
 import 'package:uuid/uuid.dart';
+import 'package:heyo/app/modules/shared/utils/app_log.dart';
 
 class CallKitProvider {
   CallKitProvider({
@@ -58,7 +58,7 @@ class CallKitProvider {
       },
     );
     await FlutterIosCallKit.showCallkitIncoming(params);
-    debugPrint('🟩 CallKitProvider: incoming Call');
+    AppLog.write('callkit-incoming');
   }
 
   Future<void> makeCall(
@@ -72,43 +72,40 @@ class CallKitProvider {
         extra: <String, dynamic>{'userId': members.first.shortenCoreId},
         ios: const IOSParams(handleType: 'generic'));
     await FlutterIosCallKit.startCall(params);
-    debugPrint('🟩 CallKitProvider: make Call');
+    AppLog.write('callkit-make');
   }
 
   Future<void> activeCalls() async {
     var calls = await FlutterIosCallKit.activeCalls();
-    debugPrint('🟩 CallKitProvider: active Call');
+    AppLog.write('callkit-active');
   }
 
   Future<void> endCurrentCall() async {
     await FlutterIosCallKit.endCall(_uuid!);
-    debugPrint('🟩 CallKitProvider: end Current Call');
+    AppLog.write('callkit-end-current');
   }
 
   Future<void> setCallConnected() async {
     await FlutterIosCallKit.setCallConnected(_uuid!);
-    debugPrint('🟩 CallKitProvider: setCallConnected');
+    AppLog.write('callkit-connected');
   }
 
   Future<void> endAllCalls(CallId callId) async {
     await callRepository.endOrCancelCall(callId);
     await FlutterIosCallKit.endAllCalls();
-    debugPrint('🟩 CallKitProvider: end All Calls');
+    AppLog.write('callkit-end-all');
   }
 
   Future<void> getDevicePushTokenVoIP() async {
-    final devicePushTokenVoIP =
-        await FlutterIosCallKit.getDevicePushTokenVoIP();
-    debugPrint('🟩 CallKitProvider:  Push Token VoIP');
-    debugPrint('------------------ Push Token VoIP ---------------------');
-    debugPrint(devicePushTokenVoIP.toString());
+    await FlutterIosCallKit.getDevicePushTokenVoIP();
+    AppLog.write('callkit-voip-token');
   }
 
   @override
   Future<void> declineCall(CallId callId) async {
     await callRepository.endOrCancelCall(callId);
     await FlutterIosCallKit.endCall(_uuid);
-    debugPrint('🟩 CallKitProvider: declineCall');
+    AppLog.write('callkit-decline');
   }
 
   Future<void> acceptCall() async {
@@ -122,13 +119,13 @@ class CallKitProvider {
         members: callInfo.map((e) => e.remotePeer.remoteCoreId).toList(),
       ),
     );
-    debugPrint("🟩 CallKitProvider: acceptCall");
+    AppLog.write('callkit-accept');
   }
 
   Future<void> listenerEvent(void Function(CallEvent) callback) async {
     try {
       FlutterIosCallKit.onEvent.listen((event) async {
-        debugPrint('🟩 CallKitProvider: event: $event');
+        AppLog.write('callkit-event', {'event': event?.event.toString()});
         _onNewEventRecived(event!);
 
         switch (event!.event) {
@@ -181,8 +178,8 @@ class CallKitProvider {
         }
         callback(event);
       });
-    } on Exception catch (e) {
-      print(e);
+    } on Exception catch (_) {
+      AppLog.write('callkit-event-error', {'errorType': _.runtimeType.toString()});
     }
   }
 }

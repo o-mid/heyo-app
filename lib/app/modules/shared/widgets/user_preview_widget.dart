@@ -18,6 +18,7 @@ import 'package:heyo/app/routes/app_pages.dart';
 import 'package:heyo/generated/assets.gen.dart';
 import 'package:heyo/generated/locales.g.dart';
 import 'package:heyo/modules/features/contact/presentation/widgets/remove_contact_dialog.dart';
+import 'package:heyo/app/modules/shared/utils/app_log.dart';
 
 class UserPreviewWidget extends GetView<UserPreviewController> {
   const UserPreviewWidget({
@@ -225,7 +226,7 @@ class UserPreviewWidget extends GetView<UserPreviewController> {
                       );
 
                       if (result is bool && result == true) {
-                        print("result   $result");
+                        AppLog.write('contact-remove-confirmed', {'confirmed': result});
                         await controller.deleteContact(coreId);
                         Get.back();
                       }

@@ -89,6 +89,28 @@ class _GalleryGridViewState extends State<GalleryGridView> {
   /// notifier for scroll events
   final scrolling = ValueNotifier(false);
 
+  int _assetCount = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadAssetCount();
+  }
+
+  Future<void> _loadAssetCount() async {
+    final path = widget.path;
+    if (path == null) {
+      if (mounted) {
+        setState(() => _assetCount = 0);
+      }
+      return;
+    }
+    final count = await path.assetCountAsync;
+    if (mounted) {
+      setState(() => _assetCount = count);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     /// generate thumbnail grid view
@@ -112,7 +134,7 @@ class _GalleryGridViewState extends State<GalleryGridView> {
 
                 /// render thumbnail
                 itemBuilder: (context, index) => _buildItem(context, index, widget.provider),
-                itemCount: 0,
+                itemCount: _assetCount,
                 addRepaintBoundaries: true,
               ),
             ),
@@ -202,6 +224,7 @@ class _GalleryGridViewState extends State<GalleryGridView> {
     if (oldWidget.path != widget.path) {
       cacheMap.clear();
       scrolling.value = false;
+      _loadAssetCount();
       if (mounted) {
         setState(() {});
       }

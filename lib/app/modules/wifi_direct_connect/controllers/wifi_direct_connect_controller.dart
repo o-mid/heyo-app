@@ -12,6 +12,7 @@ import '../../messages/connection/wifi_direct_connection_controller.dart';
 import '../../messages/utils/chat_Id_generator.dart';
 import '../../shared/data/models/messages_view_arguments_model.dart';
 import '../../wifi_direct/controllers/wifi_direct_wrapper.dart';
+import 'package:heyo/app/modules/shared/utils/app_log.dart';
 
 class WifiDirectConnectController extends GetxController {
   //TODO: Implement WifiDirectConnectController
@@ -52,7 +53,7 @@ class WifiDirectConnectController extends GetxController {
   }
 
   void eventHandler(WifiDirectEvent event) {
-    print('WifiDirectConnectController: WifiDirect event: ${event.type}, ${event.dateTime}');
+    AppLog.write('wifi-direct-connect-event', {'type': event.type});
 
     switch (event.type) {
       // Refresh information about wifi-direct available peers
@@ -65,7 +66,7 @@ class WifiDirectConnectController extends GetxController {
           connectionStatus.value = PeerStatus.peerUnavailable;
         }
 
-        print('WifiDirectConnectController: connectionStatus ${connectionStatus.value.name}');
+        AppLog.write('wifi-direct-connect-status', {'status': connectionStatus.value.name});
 
         break;
 
@@ -76,7 +77,7 @@ class WifiDirectConnectController extends GetxController {
         connectionStatus.value =
             (_pluginInstance.peerList.peers[coreId] as Peer).status as PeerStatus;
 
-        print('WifiDirectConnectController: linked to ${(event.message as Peer).multiAddress}');
+        AppLog.write('wifi-direct-connect-linked');
 
         break;
 
@@ -86,7 +87,7 @@ class WifiDirectConnectController extends GetxController {
         // connectedPeer = null;
         //   wifiDirectConnectionController.eventHandler(event);
 
-        print('WifiDirectConnectController: Wifi-direct group stopped');
+        AppLog.write('wifi-direct-connect-group-stopped');
         break;
 
       default:
@@ -97,7 +98,7 @@ class WifiDirectConnectController extends GetxController {
 
     switch (connectionStatus.value) {
       case PeerStatus.peerConnected:
-        print('WifiDirectConnectView peer Connected ${coreId}');
+        AppLog.write('wifi-direct-peer-connected', {'coreId': coreId});
 
         Future.delayed(const Duration(milliseconds: 500), () {
           Get
@@ -118,7 +119,7 @@ class WifiDirectConnectController extends GetxController {
         break;
 
       case PeerStatus.peerTCPOpened:
-        print('WifiDirectConnectView peer TCPOpened ${coreId}');
+        AppLog.write('wifi-direct-peer-tcp-open', {'coreId': coreId});
 
         Future.delayed(const Duration(milliseconds: 500), () {
           Get

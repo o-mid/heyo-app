@@ -2,6 +2,9 @@ import 'package:heyo/app/modules/connection/domain/connection_models.dart';
 import 'package:heyo/app/modules/messages/connection/models/models.dart';
 import 'package:heyo/app/modules/connection/domain/connection_contractor.dart';
 import 'package:heyo/app/modules/messages/connection/single_webrtc_connection.dart';
+import 'package:heyo/app/modules/shared/data/repository/account/account_repository.dart';
+import 'package:messaging_core/messaging_core.dart' as core;
+import 'package:heyo/app/modules/shared/utils/app_log.dart';
 
 class MultipleConnectionHandler {
   Map<ConnectionId, RTCSession> connections = {};
@@ -9,11 +12,18 @@ class MultipleConnectionHandler {
   Function(RTCSession)? onNewRTCSessionCreated;
   Function(RTCSession)? onRTCSessionConnected;
   final ConnectionContractor connectionContractor;
+  final AccountRepository accountInfoRepo;
+  String? selfCoreId;
+  final core.LiveConnectionTable liveSessions = core.LiveConnectionTable();
 
   MultipleConnectionHandler({
     required this.singleWebRTCConnection,
     required this.connectionContractor,
+    required this.accountInfoRepo,
   }) {
+    singleWebRTCConnection.onConnectionFailed = (connectionId, remoteCoreId) {
+      dropSession(connectionId);
+    };
     connectionContractor.getMessageStream().listen((event) {
       if (event is ChatMultipleConnectionDataReceived) {
         onRequestReceived(
@@ -25,27 +35,31 @@ class MultipleConnectionHandler {
     });
   }
 
+  void dropSession(ConnectionId connectionId) {
+    final session = connections[connectionId];
+    session?.dispose();
+    connections.remove(connectionId);
+    liveSessions.remove(connectionId);
+  }
+
   Future<RTCSession> getConnection(
     String remoteCoreId,
   ) async {
-    print("getConnection : $remoteCoreId");
+    AppLog.write('get-connection', {'remoteCoreId': remoteCoreId});
     //TODO debug remove in production
-    connections.forEach((key, value) {
-      print(
-          "getConnection : ${value.remotePeer.remoteCoreId} : ${value.connectionId} :  ${value.rtcSessionStatus}");
+    connections.forEach((key, _) {
+      AppLog.write('get-connection-existing', {'remoteCoreId': connections[key]?.remotePeer.remoteCoreId, 'connectionId': key, 'status': connections[key]?.rtcSessionStatus.name});
     });
 
     RTCSession? rtcSession = getLatestRemoteConnections(remoteCoreId);
     if (rtcSession != null) {
       _removePrevConnections(remoteCoreId, rtcSession.connectionId);
       int currentTime = DateTime.now().millisecondsSinceEpoch;
-      print(
-          "getConnection diff: ${currentTime} : ${rtcSession.timeStamp} : ${((currentTime - rtcSession.timeStamp) > 10000)}");
+      AppLog.write('get-connection-age', {'ageMs': currentTime - rtcSession.timeStamp, 'stale': (currentTime - rtcSession.timeStamp) > 10000});
       if (rtcSession.rtcSessionStatus == RTCSessionStatus.failed ||
           (rtcSession.rtcSessionStatus == RTCSessionStatus.none &&
               ((currentTime - rtcSession.timeStamp) > 10000))) {
-        connections[rtcSession.connectionId]?.dispose();
-        connections.remove(rtcSession.connectionId);
+        dropSession(rtcSession.connectionId);
         rtcSession = await _initiateSession(
           remoteCoreId,
         );
@@ -71,6 +85,7 @@ class MultipleConnectionHandler {
       connections[key]?.dispose();
     });
     connections.clear();
+    liveSessions.connections.clear();
   }
 
   _removePeerConnections(String remoteCoreId) {
@@ -78,8 +93,7 @@ class MultipleConnectionHandler {
         .where((element) => (element.remotePeer.remoteCoreId == remoteCoreId))
         .toList();
     for (final element in items) {
-      connections[element.connectionId]?.dispose();
-      connections.remove(element.connectionId);
+      dropSession(element.connectionId);
     }
   }
 
@@ -89,14 +103,12 @@ class MultipleConnectionHandler {
             element.remotePeer.remoteCoreId == remoteCoreId && element.connectionId != connectionId)
         .toList();
     for (var element in items) {
-      connections[element.connectionId]?.dispose();
-
-      connections.remove(element.connectionId);
+      dropSession(element.connectionId);
     }
   }
 
   RTCSession? getLatestRemoteConnections(String remoteCoreId) {
-    print("getLatestRemoteConnections method");
+    AppLog.write('get-latest-remote');
     final items = connections.values
         .where((element) => element.remotePeer.remoteCoreId == remoteCoreId)
         .toList();
@@ -104,7 +116,7 @@ class MultipleConnectionHandler {
 
     //TODO debug remove in production
     for (var value in items) {
-      print("getLatestRemoteConnections method ${value.timeStamp}");
+      AppLog.write('get-latest-remote-item', {'timeStamp': value.timeStamp});
     }
 
     if (items.isEmpty) {
@@ -119,7 +131,7 @@ class MultipleConnectionHandler {
     String remoteCoreId,
     String? remotePeerId,
   ) async {
-    print("_getConnection");
+    AppLog.write('get-connection-inner');
     if (connections[connectionId] == null) {
       _removePeerConnections(remoteCoreId);
       final rtcSession = await _createSession(
@@ -127,18 +139,18 @@ class MultipleConnectionHandler {
         remoteCoreId,
         remotePeerId,
       );
-      print("_getConnection new created");
+      AppLog.write('get-connection-created');
 
       return rtcSession;
     } else {
       RTCSession rtcSession = getLatestRemoteConnections(remoteCoreId)!;
       if (rtcSession.connectionId == connectionId) {
         _removePrevConnections(remoteCoreId, connectionId);
-        print("_getConnection the latest");
+        AppLog.write('get-connection-latest');
 
         return connections[connectionId] as RTCSession;
       } else {
-        print("_getConnection deprecated");
+        AppLog.write('get-connection-deprecated');
 
         _removePeerConnections(remoteCoreId);
         RTCSession rtcSession = await _createSession(
@@ -174,6 +186,11 @@ class MultipleConnectionHandler {
       onRTCSessionConnected?.call(rtc);
     };
     connections[connectionId] = rtcSession;
+    liveSessions.adopt(
+      connectionId: connectionId,
+      remoteCoreId: remoteCoreId,
+      createdAtMs: rtcSession.timeStamp,
+    );
     onNewRTCSessionCreated?.call(rtcSession);
     _setRemotePeerId(connectionId, remotePeerId);
     return rtcSession;
@@ -189,12 +206,19 @@ class MultipleConnectionHandler {
       null,
     );
 
-    // if (selfCoreId.compareTo(remoteCoreId) > 0) {
-    singleWebRTCConnection.startSession(rtcSession);
-
-    ///  } else {
-    //   singleWebRTCConnection.initiateSession(rtcSession);
-    // }
+    selfCoreId ??= await accountInfoRepo.getUserAddress();
+    final self = selfCoreId;
+    final choice = core.SessionChoice(
+      clock: const core.SystemClock(),
+      selfCoreId: self ?? '',
+    );
+    if (self == null ||
+        choice.shouldStartOffer(selfCoreId: self, remoteCoreId: remoteCoreId)) {
+      singleWebRTCConnection.startSession(rtcSession);
+    } else {
+      // Smaller id asks the larger id to start the offer.
+      await singleWebRTCConnection.initiateSession(rtcSession);
+    }
 
     return rtcSession;
   }
@@ -202,21 +226,55 @@ class MultipleConnectionHandler {
   Future<void> onRequestReceived(
       Map<String, dynamic> mapData, String remoteCoreId, String remotePeerId) async {
     Map<String, dynamic> data = mapData[DATA] as Map<String, dynamic>;
-    print("onMessage, type: ${mapData['type']}");
+    AppLog.write('rtc-request', {'type': mapData['type']});
 
     switch (mapData['type']) {
-      /*case initiate:
+      case initiate:
         {
-          String connectionId = mapData[CONNECTION_ID];
-
-          RTCSession rtcSession =
-          await _getConnection(connectionId, remoteCoreId, remotePeerId);
-          singleWebRTCConnection.startSession(rtcSession);
+          final connectionId = mapData[CONNECTION_ID] as String;
+          if (!core.isNumericConnectionId(connectionId)) {
+            return;
+          }
+          selfCoreId ??= await accountInfoRepo.getUserAddress();
+          final action = _actionFor(
+            type: 'initiate',
+            remoteCoreId: remoteCoreId,
+            incomingConnectionId: connectionId,
+          );
+          if (action == core.LiveSignalAction.ignore) {
+            return;
+          }
+          if (action == core.LiveSignalAction.keepAndOffer) {
+            final existing = getLatestRemoteConnections(remoteCoreId);
+            if (existing != null) {
+              await singleWebRTCConnection.startSession(existing);
+            }
+            return;
+          }
+          RTCSession rtcSession = await _getConnection(
+            connectionId,
+            remoteCoreId,
+            remotePeerId,
+          );
+          await singleWebRTCConnection.startSession(rtcSession);
         }
-        break;*/
+        break;
       case offer:
         {
           final connectionId = mapData[CONNECTION_ID] as String;
+          if (!core.isNumericConnectionId(connectionId)) {
+            return;
+          }
+
+          selfCoreId ??= await accountInfoRepo.getUserAddress();
+          final action = _actionFor(
+            type: 'offer',
+            remoteCoreId: remoteCoreId,
+            incomingConnectionId: connectionId,
+          );
+          if (action == core.LiveSignalAction.ignore) {
+            return;
+          }
 
           RTCSession rtcSession = await _getConnection(
             connectionId,
@@ -231,6 +289,18 @@ class MultipleConnectionHandler {
       case answer:
         {
           final String connectionId = mapData[CONNECTION_ID] as String;
+          if (!core.isNumericConnectionId(connectionId)) {
+            return;
+          }
+          selfCoreId ??= await accountInfoRepo.getUserAddress();
+          final action = _actionFor(
+            type: 'answer',
+            remoteCoreId: remoteCoreId,
+            incomingConnectionId: connectionId,
+          );
+          if (action == core.LiveSignalAction.ignore) {
+            return;
+          }
 
           RTCSession rtcSession = await _getConnection(
             connectionId,
@@ -245,6 +315,18 @@ class MultipleConnectionHandler {
       case candidate:
         {
           final String connectionId = mapData[CONNECTION_ID] as String;
+          if (!core.isNumericConnectionId(connectionId)) {
+            return;
+          }
+          selfCoreId ??= await accountInfoRepo.getUserAddress();
+          final action = _actionFor(
+            type: 'candidate',
+            remoteCoreId: remoteCoreId,
+            incomingConnectionId: connectionId,
+          );
+          if (action == core.LiveSignalAction.ignore) {
+            return;
+          }
 
           RTCSession rtcSession = await _getConnection(
             connectionId,
@@ -257,5 +339,30 @@ class MultipleConnectionHandler {
         }
         break;
     }
+  }
+
+  core.LiveSignalAction _actionFor({
+    required String type,
+    required String remoteCoreId,
+    required String incomingConnectionId,
+  }) {
+    final self = selfCoreId;
+    if (self == null) {
+      return core.LiveSignalAction.adoptAndApply;
+    }
+    final existing = getLatestRemoteConnections(remoteCoreId);
+    final slot = liveSessions.latestFor(remoteCoreId);
+    if (slot != null && existing != null) {
+      slot.failed = existing.rtcSessionStatus == RTCSessionStatus.failed;
+      slot.offerStarted = existing.offerStarted ||
+          existing.rtcSessionStatus != RTCSessionStatus.none;
+    }
+    return liveSessions.actionFor(
+      type: type,
+      selfCoreId: self,
+      remoteCoreId: remoteCoreId,
+      incomingConnectionId: incomingConnectionId,
+      nowMs: DateTime.now().millisecondsSinceEpoch,
+    );
   }
 }

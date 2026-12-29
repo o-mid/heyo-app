@@ -13,6 +13,7 @@ import 'package:heyo/modules/call/data/ios_call_kit/ios_call_kit_provider.dart';
 import 'package:heyo/modules/call/data/rtc/models.dart';
 import 'package:heyo/modules/features/contact/domain/contact_repo.dart';
 import 'package:heyo/modules/features/contact/usecase/get_contact_by_id_use_case.dart';
+import 'package:heyo/app/modules/shared/utils/app_log.dart';
 
 class CallStatusObserver extends GetxController with WidgetsBindingObserver {
   CallStatusObserver(
@@ -55,7 +56,7 @@ class CallStatusObserver extends GetxController with WidgetsBindingObserver {
         );
       }
       ..onCallStateChange = (callId, calls, state) async {
-        print('Call State changed, state is: $state');
+        AppLog.write('call-state', {'state': state.name});
         if (state == CurrentCallStatus.inComingCall) {
           await handleCallStateRinging(callId: callId, calls: calls);
         }
