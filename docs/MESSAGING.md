@@ -26,6 +26,10 @@ On data-channel connect, `SyncMessages` calls `DataHandler.resendPendingForRecip
 
 ## Binary send
 
-Image, video, audio, and file send is still commented out in `send_message_usecase.dart`. Those messages stay `sending`. Incoming binary receive is also still commented out. This pass leaves that product choice unchanged.
+Image, video, audio, and file send reads the local file and splits it with `splitBinaryFile`. Each frame is a JSON header, a newline, and the chunk bytes. The receiver ACKs each chunk. The sender retries a missing ACK up to five times. After the last chunk the receiver writes the file and stores the message from the frame metadata.
+
+A malformed text payload on the data channel is dropped. It no longer throws inside `onMessage`.
+
+The full app was not built or run, so this path is covered by `binary_frame_test.dart` and source wiring, not by a device transfer.
 
 The full app was not built or run.

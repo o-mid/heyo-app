@@ -26,7 +26,7 @@ The contractor passes `remotePeerId` when the session has one. `P2PCommunicator.
 
 `startNode` still passes `enableProd: false`. The 1.16.1 plugin accepts `enableProd` so this call still compiles, and it does not send that flag to the native node.
 
-Heyo is pinned to communicator commit `197661efcfea4b333439c0fb0f7db968a4b50fe9`.
+Heyo is pinned to communicator commit `3429fc230b7e926f2b2c0013537068d1ec4b9fad`.
 
 ## Wi-Fi Direct
 

@@ -23,7 +23,7 @@ On this branch, with `messaging_core` tests as the check:
 - Session ids stay numeric, because old peers still `int.parse` them.
 - TURN settings come from `--dart-define`. The old values are still in git history and must be changed on the server.
 
-Binary media send and receive are still commented out. Wi-Fi Direct messaging is unfinished.
+Image, video, audio, and file send now go over the WebRTC data channel as chunked binary frames, with an ACK and retry. Wi-Fi Direct messaging is still unfinished.
 
 ## Tests
 
@@ -49,7 +49,7 @@ The app itself was not built or run. App `flutter test` was not run.
 ## Known limits
 
 - Private git packages (`core_web3dart`, `core_blockies`, `flutter_bip39`, `heyo_wifi_direct`, `core_flutter_lint`) are still required to build the app.
-- `flutter_p2p_communicator` is pinned to commit `197661efcfea4b333439c0fb0f7db968a4b50fe9` of `o-mid/flutter_p2p_communicator` (package 1.16.1). Version 1.30.0 was not available locally.
+- `flutter_p2p_communicator` is pinned to commit `3429fc230b7e926f2b2c0013537068d1ec4b9fad` of `o-mid/flutter_p2p_communicator` (package 1.16.2). Version 1.30.0 was not available locally.
 - `startNode` still passes `enableProd: false`. The 1.16.1 plugin accepts that argument and ignores it.
 - The private key still goes to the native node. That is what the current node API asks for.
 - Root `.gitignore` is new. Some generated files are still tracked; they are listed in `docs/IMPROVEMENTS.md` for untracking later.

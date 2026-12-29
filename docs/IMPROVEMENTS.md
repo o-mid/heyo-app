@@ -29,6 +29,9 @@ The full app was not built or run.
 | Live location stop | Stop sharing writes the new end time to the store | source change; peer is not notified |
 | Account header | Core id and avatar rebuild after load; the hard-coded name is gone | source change |
 | Call offer glare | A second `initiate` does not start a second offer on the same session | source change |
+| Binary media | Image, video, audio, and file send uses chunked data-channel frames with ACK and retry | `binary_frame_test.dart`; app path wired, not run on a device |
+| Data channel JSON | A malformed text payload is dropped | source change |
+| Communicator pin | Pinned to reachable `3429fc230b7e926f2b2c0013537068d1ec4b9fad` | `git ls-remote` of `o-mid/flutter_p2p_communicator` main |
 
 ## Tracked files to untrack later
 
@@ -49,11 +52,9 @@ These are still in git. They were not untracked here, because that needs a git w
 
 - Encryption stays off.
 - Account password stays unchanged.
-- Binary media send stays commented out.
-- Binary media receive stays commented out.
-- Wi-Fi Direct stays unfinished.
+- Wi-Fi Direct stays unfinished. The private `heyo_wifi_direct` package is still required for that path.
 - Private key still goes to the native node.
-- `startNode` still passes `enableProd: false`. The 1.16.1 plugin accepts that argument and ignores it.
+- `startNode` still passes `enableProd: false`. The 1.16.2 plugin accepts that argument and ignores it.
 - Flutter message models under `lib/` stay. UI still uses them.
 - `setHold` still builds a CallKit transaction and does not request it.
 - GetX stays.
