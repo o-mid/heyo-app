@@ -9,7 +9,7 @@ dart analyze
 dart test
 ```
 
-Part 1 tests live in `test/part1_bugs_test.dart`. They connect two handlers, A and B, and let those handlers exchange messages. Confirm payloads come from the receiving handler, not from the test. The both-open and stale-signal tests use `LiveSessionRules` and `LiveConnectionTable`, the same session map `MultipleConnectionHandler` uses. App `flutter test` still cannot load without the private packages.
+Part 1 tests live in `test/part1_bugs_test.dart`. They connect two handlers, A and B, and let those handlers exchange messages. Confirm payloads come from the receiving handler, not from the test. The both-open and stale-signal tests use `LiveSessionRules` and `LiveConnectionTable`, the same session map `MultipleConnectionHandler` uses. Unknown confirm kinds are covered in `test/confirm_kind_test.dart`. Overlapping reaction order is covered in `test/reaction_order_test.dart`. App `flutter test` still cannot load without the private packages.
 
 GitHub Actions runs `dart analyze` and `dart test` without the private packages. See `.github/workflows/messaging_core.yml`.
 

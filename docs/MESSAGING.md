@@ -20,7 +20,7 @@ A group message is marked delivered only after every other member has confirmed.
 
 ## Outbox
 
-Send, delete-for-everyone, and reaction writes put one outbox row per other recipient. The local id is skipped. A confirm removes only the row of that kind. A reaction confirm also has to match that reaction's operation id. A confirm with no operation id does not clear a reaction row that has one. Older reaction updates are ignored when a newer sequence has already been applied.
+Send, delete-for-everyone, and reaction writes put one outbox row per other recipient. The local id is skipped. A confirm removes only the row of that kind. A reaction confirm also has to match that reaction's operation id. A confirm with no operation id does not clear a reaction row that has one. An unknown confirm kind is dropped. Older reaction updates are ignored when a newer sequence has already been applied. The sequence check, the merge, and the last-seq write run in one transaction.
 
 On data-channel connect, `SyncMessages` calls `DataHandler.resendPendingForRecipient`, which resends every pending row for that peer in write order: messages, then reactions, then deletes when the timestamps match. The old unsent loop that resent with an empty chat name is gone.
 

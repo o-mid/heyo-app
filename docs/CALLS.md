@@ -12,6 +12,6 @@ Hold from the CallKit UI still goes through `setHold`, which builds a transactio
 
 ## Push
 
-A non-VoIP PushKit callback now calls `completion()`. The VoIP token is no longer printed from `AppDelegate.swift` or from `ios_call_kit_provider.dart`.
+A non-VoIP PushKit callback now calls `completion()`. The VoIP token is no longer printed from `AppDelegate.swift` or from `ios_call_kit_provider.dart`. Remaining CallKit `print` calls in the iOS plugin are gone.
 
 The full app was not built or run.

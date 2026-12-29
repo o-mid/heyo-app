@@ -1,7 +1,7 @@
 # Improvements and remaining work
 
-Date: 28 December 2026
-Branch: `modernise`
+Date: 29 December 2026
+This pass continued on local `main`.
 
 The full app was not built or run.
 
@@ -20,6 +20,10 @@ The full app was not built or run.
 | Fakes | `messaging_core` lib no longer imports or exports fakes | core test |
 | TURN | `--dart-define` in the three WebRTC files | source change; values not printed |
 | Logs | Remaining `print(` and `debugPrint(` calls go through `AppLog` with an event name and safe fields | source change |
+| Confirm kind | An unknown confirm kind is dropped and does not clear a pending message | `confirm_kind_test.dart` |
+| Reaction order | Sequence check, reaction merge, and last-seq write run in one transaction | overlapping test in `reaction_order_test.dart` |
+| HTTP logs | Dio no longer logs request bodies, headers, or responses | source change |
+| CallKit prints | Remaining iOS CallKit `print` calls are gone | source change |
 | `.gitignore` | Root ignore file added | file added; tracked generated files listed below |
 | Docs | README and `docs/` match the code above | this pass |
 | Live location stop | Stop sharing writes the new end time to the store | source change; peer is not notified |

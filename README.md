@@ -2,11 +2,11 @@
 
 Heyo is a Flutter messenger. Chat goes peer to peer: libp2p signalling through `flutter_p2p_communicator`, then a WebRTC data channel. Calls use a second WebRTC path. History stays on the device in Sembast.
 
-A team built Heyo from 2022 to 2024. The original tree is tagged `original-2024`. The December 2026 work on branch `modernise` was done with AI assistance.
+A team built Heyo from 2022 to 2024. The original tree is tagged `original-2024`. The December 2026 work started on branch `modernise` and was done with AI assistance. Local `main` now carries the same commits.
 
 ## Status
 
-This branch is a repair pass, not a release. Encryption stays off. The hard-coded account password is unchanged. GetX stays. Message JSON is still the 2024 shape so an old client can read it.
+This tree is a repair pass, not a release. Encryption stays off. The hard-coded account password is unchanged. GetX stays. Message JSON is still the 2024 shape so an old client can read it.
 
 The full app was not built or run. Real `flutter pub get` still needs private packages on `ssh.git.energy`. Type checks ran in a scratch copy with those packages removed.
 
@@ -19,6 +19,7 @@ On this branch, with `messaging_core` tests as the check:
 - The outbox keeps one row per recipient for a send, a delete, and a reaction. On reconnect the app resends those rows in write order, so a delete cannot arrive before its message. Rows for the local id are not kept.
 - Each reaction carries its own operation id. Confirming an earlier reaction does not drop a later one.
 - The smaller core id sends an `initiate` request so the larger id starts the offer. If both sides open at once, the live handler keeps the larger id's session. That path is covered by `LiveSessionRules` tests. The app itself was not run.
+- An unknown confirm kind is dropped. Overlapping reaction updates keep the newer sequence.
 - Session ids stay numeric, because old peers still `int.parse` them.
 - TURN settings come from `--dart-define`. The old values are still in git history and must be changed on the server.
 
