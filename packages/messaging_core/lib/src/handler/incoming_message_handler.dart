@@ -141,48 +141,32 @@ class IncomingMessageHandler {
           return IncomingResult(confirmJson: lastConfirm);
         case MessageType.update:
           final incomingSeq = wrapped.operationSeq;
-          if (incomingSeq != null) {
-            final last = await reactionOps.lastSeq(
-              chatId: wrapped.chatId,
-              messageId: (wrapped.message['message'] as Map?)?['messageId']
-                      as String? ??
-                  '',
-              peerId: remoteCoreId,
-            );
-            if (incomingSeq <= last) {
-              final staleId =
-                  (wrapped.message['message'] as Map?)?['messageId'] as String?;
-              if (staleId == null) {
-                return IncomingResult(
-                  dropped: true,
-                  dropReason: 'stale reaction',
-                );
-              }
-              final confirmJson = await _sendConfirm(
-                messageId: staleId,
-                status: ConfirmMessageStatus.delivered,
-                remoteCoreId: remoteCoreId,
-                chatId: wrapped.chatId,
-                remoteCoreIds: remoteCoreIds,
-                kind: 'reaction',
-                operationId: wrapped.operationId ?? staleId,
-              );
-              return IncomingResult(confirmJson: confirmJson);
-            }
-          }
-          final updatedId = await updateReceivedMessage(
+          final updated = await updateReceivedMessage(
             receivedUpdateJson: wrapped.message,
             chatId: wrapped.chatId,
             remoteCoreId: remoteCoreId,
+            incomingSeq: incomingSeq,
           );
-          if (incomingSeq != null && updatedId != null) {
-            await reactionOps.setSeq(
+          if (updated.stale) {
+            final staleId = updated.messageId;
+            if (staleId == null) {
+              return IncomingResult(
+                dropped: true,
+                dropReason: 'stale reaction',
+              );
+            }
+            final confirmJson = await _sendConfirm(
+              messageId: staleId,
+              status: ConfirmMessageStatus.delivered,
+              remoteCoreId: remoteCoreId,
               chatId: wrapped.chatId,
-              messageId: updatedId,
-              peerId: remoteCoreId,
-              seq: incomingSeq,
+              remoteCoreIds: remoteCoreIds,
+              kind: 'reaction',
+              operationId: wrapped.operationId ?? staleId,
             );
+            return IncomingResult(confirmJson: confirmJson);
           }
+          final updatedId = updated.messageId;
           if (updatedId == null) {
             return IncomingResult(
               dropped: true,
@@ -200,6 +184,16 @@ class IncomingMessageHandler {
           );
           return IncomingResult(confirmJson: confirmJson);
         case MessageType.confirm:
+          final kind = wrapped.message['kind'] as String?;
+          if (kind != null &&
+              kind != OutboxKind.message.name &&
+              kind != OutboxKind.delete.name &&
+              kind != OutboxKind.reaction.name) {
+            return IncomingResult(
+              dropped: true,
+              dropReason: 'bad confirm kind',
+            );
+          }
           await confirmReceivedMessage(
             receivedconfirmJson: wrapped.message,
             chatId: wrapped.chatId,
@@ -354,21 +348,44 @@ class IncomingMessageHandler {
     return confirmIds;
   }
 
-  Future<String?> updateReceivedMessage({
+  Future<({String? messageId, bool stale})> updateReceivedMessage({
     required Map<String, dynamic> receivedUpdateJson,
     required String chatId,
     required String remoteCoreId,
+    int? incomingSeq,
   }) async {
     final updateMessage = UpdateMessageModel.fromJson(receivedUpdateJson);
+    final messageId = updateMessage.message.messageId;
 
     return messages.transaction((txn) async {
+      if (incomingSeq != null) {
+        final last = await reactionOps.lastSeq(
+          chatId: chatId,
+          messageId: messageId,
+          peerId: remoteCoreId,
+          client: txn,
+        );
+        if (incomingSeq <= last) {
+          return (messageId: messageId, stale: true);
+        }
+      }
+
       final currentMessage = await messages.getMessageByIdOn(
         client: txn,
-        messageId: updateMessage.message.messageId,
+        messageId: messageId,
         chatId: chatId,
       );
       if (currentMessage == null) {
-        return updateMessage.message.messageId;
+        if (incomingSeq != null) {
+          await reactionOps.setSeq(
+            chatId: chatId,
+            messageId: messageId,
+            peerId: remoteCoreId,
+            seq: incomingSeq,
+            client: txn,
+          );
+        }
+        return (messageId: messageId, stale: false);
       }
 
       // A peer may only add or remove its own id. Other users stay as stored.
@@ -401,7 +418,16 @@ class IncomingMessageHandler {
         chatId: chatId,
         client: txn,
       );
-      return currentMessage.messageId;
+      if (incomingSeq != null) {
+        await reactionOps.setSeq(
+          chatId: chatId,
+          messageId: currentMessage.messageId,
+          peerId: remoteCoreId,
+          seq: incomingSeq,
+          client: txn,
+        );
+      }
+      return (messageId: currentMessage.messageId, stale: false);
     });
   }
 
@@ -413,10 +439,16 @@ class IncomingMessageHandler {
     final confirmMessage = ConfirmMessageModel.fromJson(receivedconfirmJson);
     final String messageId = confirmMessage.messageId;
     final kindName = confirmMessage.kind ?? 'message';
-    final kind = OutboxKind.values.firstWhere(
-      (value) => value.name == kindName,
-      orElse: () => OutboxKind.message,
-    );
+    OutboxKind? kind;
+    for (final value in OutboxKind.values) {
+      if (value.name == kindName) {
+        kind = value;
+        break;
+      }
+    }
+    if (kind == null) {
+      return;
+    }
 
     if (confirmMessage.status == ConfirmMessageStatus.delivered) {
       final removed = await outbox.removeIfOperationMatches(
