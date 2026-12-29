@@ -96,6 +96,7 @@ class SendMessageUseCase {
             recipientId: remoteId,
             kind: core.OutboxKind.message,
             payload: Map<String, dynamic>.from(processedMessage.messageJson),
+            operationId: msg.messageId,
           ),
           client: txn,
         );

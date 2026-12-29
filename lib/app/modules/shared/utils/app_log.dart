@@ -14,7 +14,10 @@ class AppLog {
           key.contains('signature') ||
           key.contains('sdp') ||
           key.contains('payload') ||
-          key.contains('body')) {
+          key.contains('body') ||
+          key.contains('message') ||
+          key.contains('content') ||
+          key.contains('pin')) {
         continue;
       }
       safe[entry.key] = entry.value;

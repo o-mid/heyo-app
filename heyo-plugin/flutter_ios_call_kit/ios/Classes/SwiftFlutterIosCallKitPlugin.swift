@@ -47,7 +47,6 @@ public class SwiftFlutterIosCallKitPlugin: NSObject, FlutterPlugin, CXProviderDe
 
     private func sendEvent(_ event: String, _ body: [String : Any?]?) {
         if silenceEvents {
-            print(event, " silenced")
             return
         } else {
             streamHandlers.reap().forEach { handler in
@@ -431,8 +430,6 @@ public class SwiftFlutterIosCallKitPlugin: NSObject, FlutterPlugin, CXProviderDe
         if !data.iconName.isEmpty {
             if let image = UIImage(named: data.iconName) {
                 configuration.iconTemplateImageData = image.pngData()
-            } else {
-                print("Unable to load icon \(data.iconName).");
             }
         }
         if !data.ringtonePath.isEmpty || data.ringtonePath != "system_ringtone_default"  {
@@ -464,7 +461,6 @@ public class SwiftFlutterIosCallKitPlugin: NSObject, FlutterPlugin, CXProviderDe
                 try session.setPreferredSampleRate(data?.audioSessionPreferredSampleRate ?? 44100.0)
                 try session.setPreferredIOBufferDuration(data?.audioSessionPreferredIOBufferDuration ?? 0.005)
             }catch{
-                print(error)
             }
         }
     }
@@ -672,7 +668,6 @@ public class SwiftFlutterIosCallKitPlugin: NSObject, FlutterPlugin, CXProviderDe
         }
 
         if self.outgoingCall?.isOnHold ?? false || self.answerCall?.isOnHold ?? false{
-            print("Call is on hold")
             return
         }
         self.outgoingCall?.endCall()

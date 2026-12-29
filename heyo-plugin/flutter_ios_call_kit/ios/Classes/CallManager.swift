@@ -72,12 +72,7 @@ class CallManager: NSObject {
          let answerAction = CXAnswerCallAction(call: call.uuid)
          let transaction = CXTransaction(action: answerAction)
 
-         callController.request(transaction) { error in
-            if let error = error {
-                print("Error answering call: \(error.localizedDescription)")
-            } else {
-                         // Call successfully answered
-            }
+         callController.request(transaction) { _ in
          }
     }
 
@@ -118,9 +113,8 @@ class CallManager: NSObject {
 
     private func requestCall(_ transaction: CXTransaction, action: String, completion: ((Bool) -> Void)? = nil) {
         callController.request(transaction){ error in
-            if let error = error {
+            if error != nil {
                 //fail
-                print("Error requesting transaction: \(error)")
                 completion?(false)
             }else {
                 if(action == "startCall"){
@@ -129,7 +123,6 @@ class CallManager: NSObject {
                     //TODO: push notification for End Call
                 }
                 completion?(true)
-                print("Requested transaction successfully: \(action)")
             }
         }
     }

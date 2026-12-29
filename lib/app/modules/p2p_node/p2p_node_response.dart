@@ -74,9 +74,10 @@ class P2PNodeResponseStream {
     if (event.error != null) {
       unawaited(
         sendEventProvider.sendErrorEvent(
-          event.error.toString(),
+          'p2p-node-error',
           {
             'event': event.name.toString(),
+            'hasError': true,
             'advertised': p2pState.advertise.value.toString(),
             'connection_status':
                 connectionController.currentConnectionStatus.value.toString(),

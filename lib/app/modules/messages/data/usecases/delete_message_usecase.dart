@@ -102,6 +102,7 @@ class DeleteMessageUseCase {
               recipientId: remoteId,
               kind: core.OutboxKind.delete,
               payload: Map<String, dynamic>.from(processedMessage.messageJson),
+              operationId: messageId,
             ),
             client: txn,
           );
