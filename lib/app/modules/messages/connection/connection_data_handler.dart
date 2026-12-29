@@ -219,7 +219,7 @@ class DataHandler {
     }
   }
 
-  final Map<String, core.BinaryAssembler> _binaryAssemblers = {};
+  final core.BinaryReceiveSession _binaryReceive = core.BinaryReceiveSession();
 
   /// Handle one binary data-channel frame. Returns ACK bytes to send back,
   /// or null when the frame is dropped or is itself an ACK.
@@ -227,45 +227,27 @@ class DataHandler {
     required String remoteCoreId,
     required List<int> bytes,
   }) async {
-    final frame = core.BinaryFrame.tryParse(bytes);
-    if (frame == null) {
-      AppLog.write('drop', {'reason': 'bad binary'});
-      return null;
-    }
-    if (frame.isAck) {
-      return null;
-    }
-    final assembler = _binaryAssemblers.putIfAbsent(
-      remoteCoreId,
-      core.BinaryAssembler.new,
-    );
-    if (!assembler.add(frame)) {
-      AppLog.write('drop', {'reason': 'bad binary chunk'});
-      return null;
-    }
-    final ack = core.BinaryFrame.ackFrame(
-      messageSize: frame.messageSize,
-      acknowledgeChunk: frame.chunkStart,
-      acknowledgeFile: assembler.isComplete,
-    ).encode();
-    if (!assembler.isComplete) {
-      return ack;
-    }
-    final fileBytes = assembler.assemble();
-    final filename = assembler.filename ?? 'file';
-    final meta = Map<String, dynamic>.from(assembler.meta);
-    assembler.reset();
-    _binaryAssemblers.remove(remoteCoreId);
-    if (fileBytes == null) {
-      return ack;
-    }
-    await _saveReceivedBinaryFile(
+    final outcome = _binaryReceive.handle(
       remoteCoreId: remoteCoreId,
-      filename: filename,
-      bytes: fileBytes,
-      meta: meta,
+      bytes: bytes,
     );
-    return ack;
+    if (outcome.dropped) {
+      AppLog.write('drop', {'reason': outcome.dropReason ?? 'bad binary'});
+      return null;
+    }
+    if (outcome.isAck) {
+      return null;
+    }
+    final fileBytes = outcome.fileBytes;
+    if (fileBytes != null) {
+      await _saveReceivedBinaryFile(
+        remoteCoreId: remoteCoreId,
+        filename: outcome.filename ?? 'file',
+        bytes: fileBytes,
+        meta: outcome.meta,
+      );
+    }
+    return outcome.ack;
   }
 
   Future<void> _saveReceivedBinaryFile({
@@ -447,24 +429,17 @@ class DataHandler {
     required String chatName,
     required List<String> remoteCoreIds,
   }) async {
-    bool isGroupChat = false;
     ChatHistoryModel? chatmodel = await chatHistoryRepo.getChat(chatId);
 
     int unReadMessagesCount = await messagesRepo.getUnReadMessagesCount(chatId);
-
-    if (remoteCoreIds.length > 2) {
-      isGroupChat = true;
-    } else {
-      isGroupChat = false;
-    }
 
     chatmodel = chatmodel?.copyWith(
       lastMessage: receivedMessage.getMessageContent(),
       notificationCount: unReadMessagesCount,
       id: chatId,
       timestamp: receivedMessage.timestamp.toLocal(),
-      isGroupChat: isGroupChat,
-      name: isGroupChat ? chatName : chatmodel.name,
+      isGroupChat: chatmodel.isGroupChat,
+      name: chatmodel.name,
     );
 
     if (chatmodel != null) {
@@ -477,7 +452,7 @@ class DataHandler {
       await notifyReceivedMessage(
         receivedMessage: receivedMessage,
         chatId: chatId,
-        senderName: isGroupChat ? chatName : chatmodel!.name,
+        senderName: chatmodel?.name ?? chatName,
       );
     }
   }

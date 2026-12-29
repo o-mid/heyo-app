@@ -124,6 +124,24 @@ void main() {
     );
     expect(large.webrtc.appliedCandidates, isEmpty);
   });
+
+  test('a failed session is removed and a later send opens a new one', () async {
+    final peer = await openPeer(smallId);
+    final first = await peer.handler.getConnection(largeId);
+    first.rtcSessionStatus = RTCSessionStatus.failed;
+    peer.handler.dropSession(first.connectionId);
+
+    expect(peer.handler.connections.containsKey(first.connectionId), isFalse);
+    expect(peer.handler.liveSessions.canSend(first.connectionId), isFalse);
+
+    final next = await peer.handler.getConnection(largeId);
+    expect(next.connectionId, isNot(first.connectionId));
+    expect(peer.handler.connections.containsKey(first.connectionId), isFalse);
+    expect(
+      peer.handler.getLatestRemoteConnections(largeId)!.connectionId,
+      next.connectionId,
+    );
+  });
 }
 
 class _Peer {

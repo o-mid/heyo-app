@@ -62,4 +62,9 @@ class AppChatDirectory extends ChatDirectory {
     final chats = await _repo.getAllChats();
     return chats.map(_toRecord).toList();
   }
+
+  @override
+  Future<void> clear() async {
+    await _repo.deleteAllChats();
+  }
 }

@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:get/get.dart';
+import 'package:heyo/app/modules/messages/connection/multiple_connections.dart';
 import 'package:heyo/app/modules/shared/data/repository/account/account_repository.dart';
 import 'package:heyo/app/routes/app_pages.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -26,6 +27,9 @@ class AccountController extends GetxController {
       // Logout emits false. Waiting for true never completes.
       final stillHasAccount = await _accountInfoRepo.hasAccount();
       if (!stillHasAccount) {
+        if (Get.isRegistered<MultipleConnectionHandler>()) {
+          Get.find<MultipleConnectionHandler>().reset();
+        }
         await Get.offAllNamed(Routes.INTRO);
       }
     });

@@ -71,6 +71,9 @@ class RTCSession {
   Function(RTCSession)? onRTCSessionConnected;
 
   void send(String text) {
+    if (rtcSessionStatus == RTCSessionStatus.failed) {
+      throw StateError('session is closed');
+    }
     final channel = dc;
     if (channel == null) {
       throw StateError('data channel is not open');
@@ -79,6 +82,9 @@ class RTCSession {
   }
 
   void sendBinary(Uint8List bytes) {
+    if (rtcSessionStatus == RTCSessionStatus.failed) {
+      throw StateError('session is closed');
+    }
     final channel = dc;
     if (channel == null) {
       throw StateError('data channel is not open');

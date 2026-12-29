@@ -93,31 +93,30 @@ class RTCMessagingConnectionRepository extends ConnectionRepository {
     required int chunkStart,
   }) async {
     Object? lastError;
-    for (var attempt = 0; attempt < 5; attempt++) {
-      try {
-        final ack = dataChannelMessagingConnection.waitForAck(
-          remoteCoreId: remoteCoreId,
-          chunkStart: chunkStart,
-        );
-        await dataChannelMessagingConnection.sendBinary(
-          remoteCoreId: remoteCoreId,
-          bytes: bytes,
-        );
-        await ack;
-        return;
-      } catch (e) {
-        lastError = e;
+    final sent = await core.sendBinaryChunkWithRetry(
+      send: () => dataChannelMessagingConnection.sendBinary(
+        remoteCoreId: remoteCoreId,
+        bytes: bytes,
+      ),
+      waitForAck: () => dataChannelMessagingConnection.waitForAck(
+        remoteCoreId: remoteCoreId,
+        chunkStart: chunkStart,
+      ),
+      onRetry: (attempt, error) {
+        lastError = error;
         AppLog.write('rtc-binary-retry', {
           'remoteCoreId': remoteCoreId,
-          'attempt': attempt + 1,
-          'errorType': e.runtimeType.toString(),
+          'attempt': attempt,
+          'errorType': error.runtimeType.toString(),
         });
-      }
+      },
+    );
+    if (!sent) {
+      AppLog.write('rtc-binary-failed', {
+        'remoteCoreId': remoteCoreId,
+        'errorType': lastError?.runtimeType.toString() ?? 'unknown',
+      });
     }
-    AppLog.write('rtc-binary-failed', {
-      'remoteCoreId': remoteCoreId,
-      'errorType': lastError.runtimeType.toString(),
-    });
   }
 
   Future<void> _observeMessagingStatus(RTCSession rtcSession) async {

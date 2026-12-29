@@ -2,10 +2,13 @@ import 'dart:async';
 import 'dart:ffi';
 
 import 'package:heyo/app/modules/shared/data/models/account_types.dart';
+import 'package:heyo/app/modules/shared/data/providers/database/app_database.dart';
 import 'package:heyo/app/modules/shared/data/providers/secure_storage/local_storages_abstract.dart';
 import 'package:heyo/app/modules/shared/data/repository/account/account_repository.dart';
 import 'package:heyo/app/modules/shared/providers/crypto/storage/libp2p_storage_provider.dart';
 import 'package:heyo/app/modules/shared/utils/crypto/crypto_validation.dart';
+import 'package:messaging_core/messaging_core.dart';
+import 'package:sembast/sembast.dart';
 
 const String ACCOUNT_TYPE = 'account_type';
 
@@ -13,11 +16,13 @@ class AppAccountRepository extends AccountRepository {
   AppAccountRepository({
     required this.libP2PStorageProvider,
     required this.localStorageProvider,
+    required this.appDatabaseProvider,
   });
 
   CryptoValidation cryptoValidation = CryptoValidation();
   LibP2PStorageProvider libP2PStorageProvider;
   LocalStorageAbstractProvider localStorageProvider;
+  AppDatabaseProvider appDatabaseProvider;
 
   @override
   Future<bool> saveAccountType(AccountTypes type) {
@@ -71,6 +76,9 @@ class AppAccountRepository extends AccountRepository {
         await libP2PStorageProvider.removeSignature();
       case null:
     }
+    final db = await appDatabaseProvider.database;
+    await clearAccountMessaging(db);
+    await intMapStoreFactory.store('chat_history').drop(db);
     isLoggedIn.add(false);
   }
 }

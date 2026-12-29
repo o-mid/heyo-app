@@ -21,6 +21,9 @@ class MultipleConnectionHandler {
     required this.connectionContractor,
     required this.accountInfoRepo,
   }) {
+    singleWebRTCConnection.onConnectionFailed = (connectionId, remoteCoreId) {
+      dropSession(connectionId);
+    };
     connectionContractor.getMessageStream().listen((event) {
       if (event is ChatMultipleConnectionDataReceived) {
         onRequestReceived(
@@ -30,6 +33,13 @@ class MultipleConnectionHandler {
         );
       }
     });
+  }
+
+  void dropSession(ConnectionId connectionId) {
+    final session = connections[connectionId];
+    session?.dispose();
+    connections.remove(connectionId);
+    liveSessions.remove(connectionId);
   }
 
   Future<RTCSession> getConnection(
@@ -49,9 +59,7 @@ class MultipleConnectionHandler {
       if (rtcSession.rtcSessionStatus == RTCSessionStatus.failed ||
           (rtcSession.rtcSessionStatus == RTCSessionStatus.none &&
               ((currentTime - rtcSession.timeStamp) > 10000))) {
-        connections[rtcSession.connectionId]?.dispose();
-        connections.remove(rtcSession.connectionId);
-        liveSessions.connections.remove(rtcSession.connectionId);
+        dropSession(rtcSession.connectionId);
         rtcSession = await _initiateSession(
           remoteCoreId,
         );
@@ -85,9 +93,7 @@ class MultipleConnectionHandler {
         .where((element) => (element.remotePeer.remoteCoreId == remoteCoreId))
         .toList();
     for (final element in items) {
-      connections[element.connectionId]?.dispose();
-      connections.remove(element.connectionId);
-      liveSessions.connections.remove(element.connectionId);
+      dropSession(element.connectionId);
     }
   }
 
@@ -97,10 +103,7 @@ class MultipleConnectionHandler {
             element.remotePeer.remoteCoreId == remoteCoreId && element.connectionId != connectionId)
         .toList();
     for (var element in items) {
-      connections[element.connectionId]?.dispose();
-
-      connections.remove(element.connectionId);
-      liveSessions.connections.remove(element.connectionId);
+      dropSession(element.connectionId);
     }
   }
 

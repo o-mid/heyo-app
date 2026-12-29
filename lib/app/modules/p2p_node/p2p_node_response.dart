@@ -6,6 +6,7 @@ import 'package:get/get.dart';
 import 'package:heyo/app/modules/shared/controllers/connection_controller.dart';
 import 'package:heyo/app/modules/shared/data/providers/events/send_event_provider.dart';
 import 'package:heyo/app/modules/shared/data/repository/account/account_repository.dart';
+import 'package:heyo/app/modules/messages/connection/multiple_connections.dart';
 import 'package:heyo/app/modules/p2p_node/p2p_state.dart';
 import 'package:heyo/app/modules/shared/utils/app_log.dart';
 import 'package:heyo/app/modules/shared/providers/crypto/storage/libp2p_storage_provider.dart';
@@ -115,6 +116,9 @@ class P2PNodeResponseStream {
         event.error != null &&
         event.error!.contains('invalid')) {
       await accountRepository.logout();
+      if (Get.isRegistered<MultipleConnectionHandler>()) {
+        Get.find<MultipleConnectionHandler>().reset();
+      }
       await Get.offAllNamed(AppPages.INITIAL);
     } else if (event.name == P2PReqResNodeNames.addrs && event.error == null) {
       p2pState.address.value = (event.body!["addrs"] as List<dynamic>)

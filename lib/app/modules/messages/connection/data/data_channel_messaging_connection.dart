@@ -1,8 +1,8 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:typed_data';
 import 'package:heyo/app/modules/messages/connection/domain/messaging_connection.dart';
 import 'package:heyo/app/modules/messages/connection/domain/messaging_connections_models.dart';
+import 'package:messaging_core/messaging_core.dart' as core;
 
 import '../multiple_connections.dart';
 import 'package:heyo/app/modules/shared/utils/app_log.dart';
@@ -13,7 +13,6 @@ class DataChannelMessagingConnection extends MessagingConnection {
   }
 
   final MultipleConnectionHandler multipleConnectionHandler;
-  final JsonDecoder _decoder = const JsonDecoder();
   final StreamController<MessagingConnectionReceivedData> _receivedDataStreamController =
       StreamController<MessagingConnectionReceivedData>.broadcast();
 
@@ -58,21 +57,17 @@ class DataChannelMessagingConnection extends MessagingConnection {
             );
             return;
           }
-          try {
-            final decoded = _decoder.convert(data.text);
-            if (decoded is! Map) {
-              AppLog.write('drop', {'reason': 'bad json'});
-              return;
-            }
-            _receivedDataStreamController.add(
-              MessagingConnectionReceivedData(
-                remoteCoreId: rtcSession.remotePeer.remoteCoreId,
-                receivedJson: Map<String, dynamic>.from(decoded),
-              ),
-            );
-          } catch (_) {
+          final decoded = core.decodeDataChannelJson(data.text);
+          if (decoded == null) {
             AppLog.write('drop', {'reason': 'bad json'});
+            return;
           }
+          _receivedDataStreamController.add(
+            MessagingConnectionReceivedData(
+              remoteCoreId: rtcSession.remotePeer.remoteCoreId,
+              receivedJson: decoded,
+            ),
+          );
         };
       };
     };

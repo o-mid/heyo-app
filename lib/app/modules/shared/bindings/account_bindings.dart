@@ -24,6 +24,7 @@ class AccountBindings with HighPriorityBindings, NormalPriorityBindings {
       AppAccountRepository(
         libP2PStorageProvider: Get.find(),
         localStorageProvider: Get.find(),
+        appDatabaseProvider: Get.find(),
       ),
       permanent: true,
     );
