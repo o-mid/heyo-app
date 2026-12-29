@@ -532,7 +532,8 @@ class IncomingMessageHandler {
             ? receivedMessage.text
             : receivedMessage.type.name,
         timestamp: receivedMessage.timestamp.toLocal(),
-        name: chatmodel.isGroupChat ? chatName : chatmodel.name,
+        // Keep the stored group name. The incoming payload is not membership.
+        name: chatmodel.name,
       );
       await chats.updateChat(chatmodel);
     }

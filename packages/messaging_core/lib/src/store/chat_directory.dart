@@ -14,4 +14,8 @@ class ChatDirectory {
   }
 
   Future<List<ChatRecord>> getAllChats() async => _chats.values.toList();
+
+  Future<void> clear() async {
+    _chats.clear();
+  }
 }

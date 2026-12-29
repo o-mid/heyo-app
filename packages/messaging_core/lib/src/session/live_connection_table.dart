@@ -71,6 +71,19 @@ class LiveConnectionTable {
     );
   }
 
+  LiveSessionSlot? remove(String connectionId) {
+    return connections.remove(connectionId);
+  }
+
+  void markFailed(String connectionId) {
+    connections[connectionId]?.failed = true;
+  }
+
+  bool canSend(String connectionId) {
+    final slot = connections[connectionId];
+    return slot != null && !slot.failed;
+  }
+
   /// Drop other sessions for this peer and keep [connectionId].
   LiveSessionSlot adopt({
     required String connectionId,
