@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:typed_data';
 import 'package:heyo/app/modules/messages/connection/connection_data_handler.dart';
 import 'package:messaging_core/messaging_core.dart' as core;
@@ -6,7 +5,6 @@ import 'package:heyo/app/modules/messages/connection/connection_repo.dart';
 import 'package:heyo/app/modules/messages/connection/data/data_channel_messaging_connection.dart';
 import 'package:heyo/app/modules/messages/connection/domain/messaging_connections_models.dart';
 import 'package:heyo/app/modules/messages/connection/models/models.dart';
-import '../utils/binary_file_receiving_state.dart';
 import 'models/data_channel_message_model.dart';
 import 'package:heyo/app/modules/shared/utils/app_log.dart';
 
@@ -17,8 +15,6 @@ class RTCMessagingConnectionRepository extends ConnectionRepository {
   });
 
   String currentRemoteId = "";
-  BinaryFileReceivingState? currentBinaryState;
-  final JsonDecoder _decoder = const JsonDecoder();
   final DataHandler dataHandler;
   final DataChannelMessagingConnection dataChannelMessagingConnection;
 
@@ -60,7 +56,68 @@ class RTCMessagingConnectionRepository extends ConnectionRepository {
     required Uint8List binary,
     required List<String> remoteCoreIds,
   }) async {
-    await dataHandler.createUserChatModel(sessioncid: remoteCoreIds.first);
+    final selfCoreId = await dataHandler.getSelfCoreId();
+    final recipients = core.recipientsForSend(remoteCoreIds, selfCoreId);
+    final frame = core.BinaryFrame.tryParse(binary);
+    for (final remoteId in recipients) {
+      await _sendBinaryWithRetry(
+        remoteCoreId: remoteId,
+        bytes: binary,
+        chunkStart: frame?.chunkStart ?? 0,
+      );
+    }
+  }
+
+  Future<void> sendBinaryFile({
+    required List<int> bytes,
+    required String filename,
+    required Map<String, dynamic> meta,
+    required List<String> remoteCoreIds,
+  }) async {
+    final frames = core.splitBinaryFile(
+      bytes: bytes,
+      filename: filename,
+      meta: meta,
+    );
+    for (final frame in frames) {
+      await sendBinaryMessage(
+        binary: frame.encode(),
+        remoteCoreIds: remoteCoreIds,
+      );
+    }
+  }
+
+  Future<void> _sendBinaryWithRetry({
+    required String remoteCoreId,
+    required Uint8List bytes,
+    required int chunkStart,
+  }) async {
+    Object? lastError;
+    for (var attempt = 0; attempt < 5; attempt++) {
+      try {
+        final ack = dataChannelMessagingConnection.waitForAck(
+          remoteCoreId: remoteCoreId,
+          chunkStart: chunkStart,
+        );
+        await dataChannelMessagingConnection.sendBinary(
+          remoteCoreId: remoteCoreId,
+          bytes: bytes,
+        );
+        await ack;
+        return;
+      } catch (e) {
+        lastError = e;
+        AppLog.write('rtc-binary-retry', {
+          'remoteCoreId': remoteCoreId,
+          'attempt': attempt + 1,
+          'errorType': e.runtimeType.toString(),
+        });
+      }
+    }
+    AppLog.write('rtc-binary-failed', {
+      'remoteCoreId': remoteCoreId,
+      'errorType': lastError.runtimeType.toString(),
+    });
   }
 
   Future<void> _observeMessagingStatus(RTCSession rtcSession) async {

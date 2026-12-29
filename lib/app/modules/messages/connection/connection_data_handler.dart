@@ -1,6 +1,9 @@
 import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:heyo/app/modules/messages/connection/data/app_chat_directory.dart';
 import 'package:heyo/app/modules/messages/connection/models/models.dart';
 import 'package:heyo/app/modules/shared/data/providers/database/app_database.dart';
@@ -216,13 +219,93 @@ class DataHandler {
     }
   }
 
-  /* Future<void> handleReceivedBinaryData({
+  final Map<String, core.BinaryAssembler> _binaryAssemblers = {};
+
+  /// Handle one binary data-channel frame. Returns ACK bytes to send back,
+  /// or null when the frame is dropped or is itself an ACK.
+  Future<Uint8List?> handleIncomingBinary({
     required String remoteCoreId,
-    required BinaryFileReceivingState currentBinaryState,
+    required List<int> bytes,
   }) async {
-    await HandleReceivedBinaryData(messagesRepo: messagesRepo, chatId: remoteCoreId)
-        .execute(state: currentBinaryState, remoteCoreId: remoteCoreId);
-  }*/
+    final frame = core.BinaryFrame.tryParse(bytes);
+    if (frame == null) {
+      AppLog.write('drop', {'reason': 'bad binary'});
+      return null;
+    }
+    if (frame.isAck) {
+      return null;
+    }
+    final assembler = _binaryAssemblers.putIfAbsent(
+      remoteCoreId,
+      core.BinaryAssembler.new,
+    );
+    if (!assembler.add(frame)) {
+      AppLog.write('drop', {'reason': 'bad binary chunk'});
+      return null;
+    }
+    final ack = core.BinaryFrame.ackFrame(
+      messageSize: frame.messageSize,
+      acknowledgeChunk: frame.chunkStart,
+      acknowledgeFile: assembler.isComplete,
+    ).encode();
+    if (!assembler.isComplete) {
+      return ack;
+    }
+    final fileBytes = assembler.assemble();
+    final filename = assembler.filename ?? 'file';
+    final meta = Map<String, dynamic>.from(assembler.meta);
+    assembler.reset();
+    _binaryAssemblers.remove(remoteCoreId);
+    if (fileBytes == null) {
+      return ack;
+    }
+    await _saveReceivedBinaryFile(
+      remoteCoreId: remoteCoreId,
+      filename: filename,
+      bytes: fileBytes,
+      meta: meta,
+    );
+    return ack;
+  }
+
+  Future<void> _saveReceivedBinaryFile({
+    required String remoteCoreId,
+    required String filename,
+    required Uint8List bytes,
+    required Map<String, dynamic> meta,
+  }) async {
+    final directory = await getApplicationDocumentsDirectory();
+    final safeName = filename.split('/').last;
+    final file = File('${directory.path}/$safeName');
+    await file.writeAsBytes(bytes, flush: true);
+
+    final local = Map<String, dynamic>.from(meta);
+    final type = local['type'] as String?;
+    if (type == 'image' || type == 'video') {
+      local['url'] = file.path;
+      local['isLocal'] = true;
+    } else if (type == 'audio') {
+      local['localUrl'] = file.path;
+    } else if (type == 'file') {
+      final metadata = Map<String, dynamic>.from(
+        (local['metadata'] as Map?) ?? <String, dynamic>{},
+      );
+      metadata['path'] = file.path;
+      local['metadata'] = metadata;
+    }
+    local['isFromMe'] = false;
+    final chatId = local['chatId'] as String? ?? remoteCoreId;
+    await handleIncoming(
+      remoteCoreId: remoteCoreId,
+      receivedJson: {
+        'dataChannelMessagetype': 'message',
+        'chatName': '',
+        'remoteCoreIds': [remoteCoreId, await getSelfCoreId()],
+        'chatId': chatId,
+        'message': local,
+      },
+    );
+  }
 
   Future<Tuple3<String, ConfirmMessageStatus, String>> saveReceivedMessage({
     required Map<String, dynamic> receivedMessageJson,

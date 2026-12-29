@@ -224,13 +224,10 @@ class WiFiDirectConnectionRepoImpl extends ConnectionRepository {
     AppLog.write('wifi-direct-binary-chunk', {'chunkLength': message.chunk.length});
 
     if (message.chunk.isNotEmpty) {
-      if (currentBinaryState == null) {
-        currentBinaryState = BinaryFileReceivingState(message.filename, message.meta);
-        AppLog.write('wifi-direct-binary-start');
-      }
-      currentBinaryState!.pendingMessages[message.chunkStart] = message;
-      await dataHandler.handleReceivedBinaryData(
-          currentBinaryState: currentBinaryState!, remoteCoreId: remoteCoreId);
+      await dataHandler.handleIncomingBinary(
+        remoteCoreId: remoteCoreId,
+        bytes: binaryData,
+      );
     } else {
       // handle the acknowledge
       AppLog.write('wifi-direct-binary-ack');

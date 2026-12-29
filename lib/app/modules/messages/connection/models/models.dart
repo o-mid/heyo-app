@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:heyo/app/modules/messages/utils/chat_Id_generator.dart';
 import 'package:heyo/app/modules/shared/utils/app_log.dart';
@@ -74,6 +76,14 @@ class RTCSession {
       throw StateError('data channel is not open');
     }
     channel.send(RTCDataChannelMessage(text));
+  }
+
+  void sendBinary(Uint8List bytes) {
+    final channel = dc;
+    if (channel == null) {
+      throw StateError('data channel is not open');
+    }
+    channel.send(RTCDataChannelMessage.fromBinary(bytes));
   }
 
   void init() {

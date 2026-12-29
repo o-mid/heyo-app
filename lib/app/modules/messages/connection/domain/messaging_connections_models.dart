@@ -7,10 +7,12 @@ import 'package:heyo/app/modules/messages/connection/models/data_channel_message
 class MessagingConnectionReceivedData {
   MessagingConnectionReceivedData({
     required this.remoteCoreId,
-    required this.receivedJson,
+    this.receivedJson,
+    this.binary,
   });
 
-  final Map<String, dynamic> receivedJson;
+  final Map<String, dynamic>? receivedJson;
+  final List<int>? binary;
 
   final String remoteCoreId;
 }

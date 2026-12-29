@@ -6,6 +6,7 @@ import 'package:heyo/app/modules/messages/data/models/metadatas/image_metadata.d
 import 'package:heyo/app/modules/messages/data/models/reaction_model.dart';
 import 'package:heyo/app/modules/messages/data/models/reply_to_model.dart';
 import 'package:heyo/app/modules/messages/connection/connection_repo.dart';
+import 'package:heyo/app/modules/messages/connection/rtc_connection_repo.dart';
 import 'package:heyo/app/modules/messages/connection/models/data_channel_message_model.dart';
 import 'package:heyo/app/modules/shared/data/providers/database/app_database.dart';
 import 'package:heyo/app/modules/shared/data/repository/account/account_repository.dart';
@@ -104,15 +105,19 @@ class SendMessageUseCase {
     });
 
     if (isDataBinary && messageLocalPath.isNotEmpty) {
-      // Todo: implement sending binary data
-
-      // BinaryFileSendingState sendingState = await BinaryFileSendingState.create(
-      //   file: File(messageLocalPath),
-      //   meta: processedMessage.messageJson,
-      // );
-      // await SendBinaryData(sendingState: sendingState, messagingConnection: messagingConnection)
-      //     .execute(remoteCoreId);
-      // messagingConnection.sendBinaryMessage(binary: binary, remoteCoreId: remoteCoreId)
+      final file = File(messageLocalPath);
+      if (await file.exists()) {
+        final bytes = await file.readAsBytes();
+        final repo = connectionRepository;
+        if (repo is RTCMessagingConnectionRepository) {
+          await repo.sendBinaryFile(
+            bytes: bytes,
+            filename: file.uri.pathSegments.last,
+            meta: Map<String, dynamic>.from(msg.toJson()),
+            remoteCoreIds: remoteCoreIds,
+          );
+        }
+      }
     } else {
       await connectionRepository.sendTextMessage(
         messageConnectionType: messageConnectionType,

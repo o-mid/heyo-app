@@ -59,7 +59,7 @@ dependencies:
   flutter_p2p_communicator:
     git:
       url: https://github.com/o-mid/flutter_p2p_communicator.git
-      ref: 197661efcfea4b333439c0fb0f7db968a4b50fe9
+      ref: 3429fc230b7e926f2b2c0013537068d1ec4b9fad
 
   flutter_ios_call_kit:
     path: ./heyo-plugin/flutter_ios_call_kit
