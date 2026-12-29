@@ -7,6 +7,7 @@ export 'src/app/gallery_count.dart';
 export 'src/app/location_pin.dart';
 export 'src/app/wait_for_result.dart';
 export 'src/clock.dart';
+export 'src/media/binary_frame.dart';
 export 'src/handler/incoming_message_handler.dart';
 export 'src/models/chat_record.dart';
 export 'src/models/confirm_message.dart';
